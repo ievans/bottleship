@@ -221,7 +221,7 @@ function routedPath(url: URL): string {
     }
 }
 
-Bun.serve({
+const server = Bun.serve({
     port: PORT,
     hostname: "0.0.0.0",
     async fetch(req) {
@@ -289,7 +289,7 @@ async function handle(req: Request): Promise<Response | undefined> {
     return new Response("Not Found", { status: 404, headers: COOP_COEP });
 }
 
-console.log(`Serving ${DIST} on http://0.0.0.0:${PORT}`);
+console.log(`Serving ${DIST} on http://0.0.0.0:${server.port}`);
 if (APPS) console.log(`  /apps/* → ${APPS}`);
 console.log(`  csp: ${CSP_MODE}`);
 console.log(`  auth: ${AUTH_ENABLED ? `Basic (user "${AUTH_USER}")` : "disabled"}`);

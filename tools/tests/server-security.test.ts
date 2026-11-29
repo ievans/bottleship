@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { startTestServer, type RunningServer } from "./fixtures/server-test-process";
 
 const SERVER = process.env.SERVER_UNDER_TEST ?? path.resolve(import.meta.dir, "../../deploy/server.ts");
 const root = mkdtempSync(path.join(tmpdir(), "bs-server-"));
@@ -43,24 +44,12 @@ async function rawStatus(base: string, rawPath: string): Promise<number> {
     });
 }
 
-interface Running { base: string; stop(): Promise<void> }
-const running: Running[] = [];
-let nextPort = 20000 + Math.floor(Math.random() * 20000);
+const running: RunningServer[] = [];
 
-async function start(env: Record<string, string> = {}): Promise<Running> {
-    const port = nextPort++;
-    const proc = Bun.spawn(["bun", SERVER], {
-        env: { ...process.env, PORT: String(port), BS_DIST_DIR: dist, BS_APPS_DIR: apps, ...env },
-        stdout: "ignore", stderr: "ignore",
-    });
-    const base = `http://127.0.0.1:${port}`;
-    for (let i = 0; i < 100; i++) {
-        try { if ((await fetch(`${base}/healthz`)).ok) break; } catch { /* not up yet */ }
-        await Bun.sleep(50);
-    }
-    const r = { base, stop: async () => { proc.kill(); await proc.exited; } };
-    running.push(r);
-    return r;
+async function start(env: Record<string, string> = {}): Promise<RunningServer> {
+    const server = await startTestServer(SERVER, { BS_DIST_DIR: dist, BS_APPS_DIR: apps, ...env });
+    running.push(server);
+    return server;
 }
 afterAll(async () => { for (const r of running) await r.stop(); });
 
@@ -130,7 +119,7 @@ describe("Content-Security-Policy", () => {
     test("BS_CSP replaces the policy and a bad mode refuses to start", async () => {
         const { base } = await start({ BS_CSP: "default-src 'none'" });
         expect((await fetch(base + "/")).headers.get(CSP_RO)).toBe("default-src 'none'");
-        const bad = Bun.spawn(["bun", SERVER], { env: { ...process.env, PORT: String(nextPort++), BS_DIST_DIR: dist, BS_CSP_MODE: "enfroce" }, stdout: "ignore", stderr: "ignore" });
+        const bad = Bun.spawn(["bun", SERVER], { env: { ...process.env, PORT: "0", BS_DIST_DIR: dist, BS_CSP_MODE: "enfroce" }, stdout: "ignore", stderr: "ignore" });
         expect(await bad.exited).not.toBe(0);
         // the same environment with a valid mode starts, so the exit above was the mode check
         const { base: ok } = await start({ BS_CSP_MODE: "report" });
@@ -193,7 +182,7 @@ describe("/apps", () => {
         expect((await fetch(base + "/apps/ok.wgb")).headers.get("content-type")).toBe("application/octet-stream");
     });
     test("a missing apps folder stops the server with a clear message instead of a stack trace", async () => {
-        const proc = Bun.spawn(["bun", SERVER], { env: { ...process.env, PORT: String(nextPort++), BS_DIST_DIR: dist, BS_APPS_DIR: path.join(root, "nope") }, stdout: "ignore", stderr: "pipe" });
+        const proc = Bun.spawn(["bun", SERVER], { env: { ...process.env, PORT: "0", BS_DIST_DIR: dist, BS_APPS_DIR: path.join(root, "nope") }, stdout: "ignore", stderr: "pipe" });
         expect(await proc.exited).toBe(1);
         expect(await new Response(proc.stderr).text()).toContain("does not exist or cannot be read");
     });
