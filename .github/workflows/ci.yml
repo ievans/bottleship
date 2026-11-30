@@ -19,17 +19,12 @@ concurrency:
 
 jobs:
   # Builds the clang/rustc-toolchain half of tools/build-wasm/wasm.lock.json (everything except
-  # video-decoder.wasm, which needs Docker — not reliably available on GitHub's macOS runners).
-  # Runs on macOS/Homebrew, not Linux: no Linux clang 18.1.8 package (distro or apt.llvm.org)
-  # reproduces the lock's committed bytes, even though both report the right version string —
-  # the lock's bytes depend on the exact build, not just the release number. Homebrew's `llvm@18`
-  # is the one toolchain confirmed (by hand, matching this lock) to reproduce them.
+  # video-decoder.wasm, which the Docker job builds). The bytes do not depend on the host OS or on
+  # who packaged clang 18.1.8: build.ts strips the `producers` section (the only place the
+  # distributor shows) and normalizes cargo's host-dependent -C metadata (rustc-wrapper.ts).
   build-wasm-clang:
     name: Build wasm (clang/rustc targets)
-    # macos-14 was retired by GitHub on 2026-11-02; macos-15 is the current supported LTS-ish
-    # label. Pinned rather than macos-latest so an image bump needs a reviewed commit here,
-    # same as the ubuntu-24.04 pin below.
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       # Must match the `=` pin in tools/build-unpack-buffered/Cargo.toml.
@@ -47,10 +42,11 @@ jobs:
         with:
           bun-version: 1.4.4
 
-      - name: Install clang 18.1.8 (Homebrew)
+      - name: Install clang 18.1.8 (apt.llvm.org)
         run: |
-          brew install llvm@18
-          echo "$(brew --prefix llvm@18)/bin" >> "$GITHUB_PATH"
+          wget -qO llvm.sh https://apt.llvm.org/llvm.sh
+          sudo bash llvm.sh 18
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
 
       - run: rustup toolchain install
 

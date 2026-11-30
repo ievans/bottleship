@@ -17,16 +17,16 @@
       "bytes": 5935
     },
     "public/unpack-buffered.wasm": {
-      "sha256": "6fc6c8db009b8f8eeea0f1b516cc06fe42e58e02c7ff479588e0ce2f87cfd01f",
-      "bytes": 225878
+      "sha256": "e2b4bf6aa5b9078fe42aae3407bbe21809998d8cea2079a333e945ee4b98ff99",
+      "bytes": 226774
     },
     "public/unpack-streaming.wasm": {
       "sha256": "e783a4b224b58765727eef0f321f4aea6fb26b1fec420465dd97752c81a8a1ae",
       "bytes": 62365
     },
     "public/v86.wasm": {
-      "sha256": "a7fdff71997aae7c478c27d1ec13fde314128c220034b7f872c72725ac1ecad4",
-      "bytes": 2745852
+      "sha256": "f27c98b09c8fb8dc91fea77957f9218f8b352ba60e3d42a6393f0b0300cd7f66",
+      "bytes": 2745751
     },
     "public/video-decoder.wasm": {
       "sha256": "52a80088679e4dc42b0a5a164da9eca86003763312152d1224a31a179c0d9b74",
@@ -41,8 +41,8 @@
       "bytes": 7934
     },
     "tools/build-unpack-buffered/pkg-node/unpack_buffered_bg.wasm": {
-      "sha256": "6fc6c8db009b8f8eeea0f1b516cc06fe42e58e02c7ff479588e0ce2f87cfd01f",
-      "bytes": 225878
+      "sha256": "e2b4bf6aa5b9078fe42aae3407bbe21809998d8cea2079a333e945ee4b98ff99",
+      "bytes": 226774
     },
     "tools/build-unpack-buffered/pkg-node/unpack_buffered_bg.wasm.d.ts": {
       "sha256": "b478ae9025ba8a002dd339ff1f967a3b1b3d5b5d52105ec600982b8d8263b4a3",
@@ -57,8 +57,8 @@
       "bytes": 11056
     },
     "tools/build-unpack-buffered/pkg/unpack_buffered_bg.wasm": {
-      "sha256": "6fc6c8db009b8f8eeea0f1b516cc06fe42e58e02c7ff479588e0ce2f87cfd01f",
-      "bytes": 225878
+      "sha256": "e2b4bf6aa5b9078fe42aae3407bbe21809998d8cea2079a333e945ee4b98ff99",
+      "bytes": 226774
     },
     "tools/build-unpack-buffered/pkg/unpack_buffered_bg.wasm.d.ts": {
       "sha256": "b478ae9025ba8a002dd339ff1f967a3b1b3d5b5d52105ec600982b8d8263b4a3",

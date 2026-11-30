@@ -21,12 +21,9 @@ permissions:
 
 jobs:
   # video-decoder.wasm is intentionally not built here: its reproducibility is already
-  # guaranteed a different way (a pinned Docker image digest, Linux-only), and no Linux
-  # clang-18 build — distro or apt.llvm.org — reproduces the OTHER targets' committed
-  # bytes even at an identical nominal clang version (see ci.yml's build-wasm-clang job
-  # for the long version). Homebrew's llvm@18 is the one confirmed-working toolchain.
+  # guaranteed a different way (a pinned Docker image digest).
   reproduce:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
       WASM_BINDGEN_VERSION: "0.2.123"
@@ -49,8 +46,9 @@ jobs:
       - name: Install pinned toolchain
         run: |
           cd first/bottleship && rustup toolchain install && cd -
-          brew install llvm@18
-          echo "$(brew --prefix llvm@18)/bin" >> "$GITHUB_PATH"
+          wget -qO llvm.sh https://apt.llvm.org/llvm.sh
+          sudo bash llvm.sh 18
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
           cargo install wasm-bindgen-cli --locked --version "$WASM_BINDGEN_VERSION"
 
       - name: Build and verify (first path)
