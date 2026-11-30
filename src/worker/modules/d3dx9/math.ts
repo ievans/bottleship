@@ -88,6 +88,41 @@ function multiplyMatrices(a: Float32Array, b: Float32Array): Float32Array {
     return out;
 }
 
+function invertMatrix(matrix: Float32Array): { matrix: Float32Array; determinant: number } | null {
+    // Reduce [matrix | identity] to [identity | inverse] in double precision.
+    const rows = Array.from({ length: 4 }, (_, row) => {
+        const values = new Float64Array(8);
+        values.set(matrix.subarray(row * 4, row * 4 + 4));
+        values[row + 4] = 1;
+        return values;
+    });
+    let determinant = 1;
+    for (let column = 0; column < 4; column++) {
+        let pivot = column;
+        for (let row = column + 1; row < 4; row++) {
+            if (Math.abs(rows[row][column]) > Math.abs(rows[pivot][column])) pivot = row;
+        }
+        const divisor = rows[pivot][column];
+        if (divisor === 0) return null;
+        if (pivot !== column) {
+            [rows[pivot], rows[column]] = [rows[column], rows[pivot]];
+            determinant = -determinant;
+        }
+        determinant *= divisor;
+        const pivotRow = rows[column];
+        for (let i = column; i < 8; i++) pivotRow[i] /= divisor;
+        for (let row = 0; row < 4; row++) {
+            if (row === column) continue;
+            const values = rows[row];
+            const factor = values[column];
+            for (let i = column; i < 8; i++) values[i] -= factor * pivotRow[i];
+        }
+    }
+    const inverse = new Float32Array(16);
+    for (let row = 0; row < 4; row++) inverse.set(rows[row].subarray(4), row * 4);
+    return { matrix: inverse, determinant };
+}
+
 export function createMathExports(): Record<string, ThunkImplementation> {
     const exports: Record<string, ThunkImplementation> = {};
 
@@ -108,6 +143,27 @@ export function createMathExports(): Record<string, ThunkImplementation> {
         const m2 = readMatrix(args[2] >>> 0);
         if (!m1 || !m2) return 0;
         return writeMatrix(pOut, multiplyMatrices(m1, m2)) ? pOut : 0;
+    };
+
+    exports['D3DXMatrixInverse'] = (_ctx, _mem, args) => {
+        const pOut = args[0] >>> 0;
+        const pDeterminant = args[1] >>> 0;
+        const source = readMatrix(args[2] >>> 0);
+        const result = source && invertMatrix(source);
+        if (!result || !writeMatrix(pOut, result.matrix)) return 0;
+        if (pDeterminant && !Mem.writeFloat32(pDeterminant, result.determinant)) return 0;
+        return pOut;
+    };
+
+    exports['D3DXMatrixScaling'] = (_ctx, _mem, args) => {
+        const pOut = args[0] >>> 0;
+        const m = new Float32Array([
+            f32FromBits(args[1]), 0, 0, 0,
+            0, f32FromBits(args[2]), 0, 0,
+            0, 0, f32FromBits(args[3]), 0,
+            0, 0, 0, 1,
+        ]);
+        return writeMatrix(pOut, m) ? pOut : 0;
     };
 
     exports['D3DXMatrixTranslation'] = (_ctx, _mem, args) => {
