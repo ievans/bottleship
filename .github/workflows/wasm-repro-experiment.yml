@@ -29,14 +29,17 @@ jobs:
           mkdir -p /opt/llvm18
           tar -xJf llvm.tar.xz -C /opt/llvm18 --strip-components=1
           echo "/opt/llvm18/bin" >> "$GITHUB_PATH"
-          # This release is built against Ubuntu 18.04's libtinfo5, which ubuntu-24.04 no
-          # longer ships (only libtinfo6). Symlink: libtinfo6 is a superset ABI for the
-          # symbols clang/llvm actually call.
-          sudo apt-get install -y libtinfo5 2>/dev/null || {
-            lib6=$(ldconfig -p | grep libtinfo.so.6 | awk '{print $NF}' | head -1)
-            echo "no libtinfo5 package; symlinking libtinfo.so.5 -> $lib6"
-            sudo ln -sf "$lib6" /usr/lib/x86_64-linux-gnu/libtinfo.so.5
-          }
+          # This release is built against Ubuntu 18.04's libtinfo5/libncurses5 (versioned
+          # NCURSES_TINFO_5 symbols), which ubuntu-24.04 no longer ships at all (not even as
+          # a compatible newer SONAME). Pull the actual focal binary packages and extract
+          # just the .so files alongside clang's own lib dir.
+          curl -fsSL -o libtinfo5.deb http://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.2-0ubuntu2_amd64.deb
+          curl -fsSL -o libncurses5.deb http://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libncurses5_6.2-0ubuntu2_amd64.deb
+          mkdir -p /tmp/deb-extract
+          dpkg-deb -x libtinfo5.deb /tmp/deb-extract
+          dpkg-deb -x libncurses5.deb /tmp/deb-extract
+          sudo cp -a /tmp/deb-extract/lib/x86_64-linux-gnu/*.so* /usr/lib/x86_64-linux-gnu/
+          sudo ldconfig
 
       - name: Verify clang identity
         run: clang --version
