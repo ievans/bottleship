@@ -174,8 +174,8 @@ export const MS_STANDARD_COEFS = (() => {
 // IMA/DVI ADPCM (imaadp32.acm)
 // ---------------------------------------------------------------------------
 
-const IMA_INDEX_TABLE = [-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8];
-const IMA_STEP_TABLE = [
+export const IMA_INDEX_TABLE = [-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8];
+export const IMA_STEP_TABLE = [
     7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
     50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253,
     279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166,
@@ -283,7 +283,7 @@ export function decodeMsAdpcmBlock(
 /** Decode ONE IMA-ADPCM block; same contract as decodeMsAdpcmBlock. */
 export function decodeImaAdpcmBlock(
     src: Uint8Array, at: number, blockSize: number, channels: number,
-    samplesPerBlock: number, out: Int16Array, outAt: number,
+    samplesPerBlock: number, out: Int16Array, outAt: number, unclampedFinalIndices?: Int16Array,
 ): number {
     if (blockSize < 4 * channels || channels > MAX_ADPCM_CHANNELS) return 0;
     const { predictor, index } = st;
@@ -301,14 +301,15 @@ export function decodeImaAdpcmBlock(
     let o = outAt + channels;
 
     const decode = (c: number, code: number): number => {
-        const step = IMA_STEP_TABLE[index[c]!]!;
+        const currentIndex = index[c]!;
+        const clampedIndex = currentIndex < 0 ? 0 : currentIndex > 88 ? 88 : currentIndex;
+        const step = IMA_STEP_TABLE[clampedIndex]!;
         let diff = step >> 3;
         if (code & 1) diff += step >> 2;
         if (code & 2) diff += step >> 1;
         if (code & 4) diff += step;
         predictor[c] = clampS16(predictor[c]! + ((code & 8) ? -diff : diff));
-        let ni = index[c]! + IMA_INDEX_TABLE[code]!;
-        index[c] = ni < 0 ? 0 : ni > 88 ? 88 : ni;
+        index[c] = clampedIndex + IMA_INDEX_TABLE[code]!;
         return predictor[c]!;
     };
 
@@ -327,6 +328,9 @@ export function decodeImaAdpcmBlock(
             o += channels;
             written++;
         }
+    }
+    if (unclampedFinalIndices) {
+        for (let c = 0; c < channels; c++) unclampedFinalIndices[c] = index[c]!;
     }
     return written;
 }
