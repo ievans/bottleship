@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.9.2](https://github.com/ievans/bottleship/compare/v0.9.1...v0.9.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **battlefront:** patch the retail attract-mode null-deref crash ([7af304b](https://github.com/ievans/bottleship/commit/7af304b99e3aec86a4b561a84cd1963c8db61f25))
+* **battlefront:** patch the retail attract-mode null-deref crash ([d10a631](https://github.com/ievans/bottleship/commit/d10a6316b056bf5c5657e71c9a861061375f6d5b))
+* **battlefront:** patch the retail listener-notify null-vtable crash ([a714359](https://github.com/ievans/bottleship/commit/a7143596a3dd3e8d030c915ba02a04cffeabbd9a))
+* **battlefront:** patch the retail listener-notify null-vtable crash ([1b48c9b](https://github.com/ievans/bottleship/commit/1b48c9bf2cae595666e1a7b46fde60684ce3fe73))
+* **battlefront:** patch the retail profile-save boot-time race ([e7482bd](https://github.com/ievans/bottleship/commit/e7482bd84f5b8240f27850f96833e9cb06242967))
+* **battlefront:** patch the retail profile-save boot-time race ([fa7eea6](https://github.com/ievans/bottleship/commit/fa7eea6bd25bd5983888cc401b76a9462297ebe1))
+* **binkw32:** drive the BINKIOPROCESSOR custom-IO open through the game's callback chain ([97b99e7](https://github.com/ievans/bottleship/commit/97b99e750fbb1fd3165c45c48046e6243f1e1487))
+* **binkw32:** drive the BINKIOPROCESSOR custom-IO open through the game's callback chain ([ad4fd07](https://github.com/ievans/bottleship/commit/ad4fd0738b36eb29b1a168c6cccc1e1bb2f5c862))
+* **d3d8:** make Battlefield 1942 menu text legible ([f5f6d5b](https://github.com/ievans/bottleship/commit/f5f6d5b877d21bdbd707a37e7deffd6350719f64))
+* **d3d8:** preserve device-owned implicit surfaces ([d168e7a](https://github.com/ievans/bottleship/commit/d168e7a6969d91ecc5569f773df13216dff716d1))
+* **d3d8:** preserve device-owned implicit surfaces ([7e159fa](https://github.com/ievans/bottleship/commit/7e159fa132fcb973c844832259558626f10a83f9))
+* **d3d8:** read complete shader bytecode ([af7754e](https://github.com/ievans/bottleship/commit/af7754e6d7a37562d840dcc1bd2b42fbf34dab43))
+* **d3d8:** read complete shader bytecode ([6887b4e](https://github.com/ievans/bottleship/commit/6887b4e75b90da2bbcea7818b35a9b4c572da0a0))
+* **d3d8:** report packed RGB24 textures as unavailable ([0693994](https://github.com/ievans/bottleship/commit/06939940633841f8d18023262f7b276b3086c4cd))
+* keep guest simulation running when display refresh stops ([01187c2](https://github.com/ievans/bottleship/commit/01187c2b39885d965e216f4178e2c2c4ea041cf1))
+* sustain guest pacing when display refresh stops ([df9c3ae](https://github.com/ievans/bottleship/commit/df9c3ae9048efd7dd4e492a450b962d921f9ddcb))
+
 ## [0.9.1](https://github.com/ievans/bottleship/compare/v0.9.0...v0.9.1) (2026-11-26)
 
 
