@@ -1,6 +1,8 @@
 name: WASM clang reproducibility experiment (scratch)
 
 on:
+  pull_request:
+    branches: [experiment/wasm-linux-clang-repro-target]
   workflow_dispatch:
 
 jobs:
