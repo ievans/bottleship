@@ -29,6 +29,14 @@ jobs:
           mkdir -p /opt/llvm18
           tar -xJf llvm.tar.xz -C /opt/llvm18 --strip-components=1
           echo "/opt/llvm18/bin" >> "$GITHUB_PATH"
+          # This release is built against Ubuntu 18.04's libtinfo5, which ubuntu-24.04 no
+          # longer ships (only libtinfo6). Symlink: libtinfo6 is a superset ABI for the
+          # symbols clang/llvm actually call.
+          sudo apt-get install -y libtinfo5 2>/dev/null || {
+            lib6=$(ldconfig -p | grep libtinfo.so.6 | awk '{print $NF}' | head -1)
+            echo "no libtinfo5 package; symlinking libtinfo.so.5 -> $lib6"
+            sudo ln -sf "$lib6" /usr/lib/x86_64-linux-gnu/libtinfo.so.5
+          }
 
       - name: Verify clang identity
         run: clang --version
