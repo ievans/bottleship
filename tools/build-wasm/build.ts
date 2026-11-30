@@ -13,7 +13,7 @@
  *   --update  accept the result: rewrite the lock with this machine's output and toolchain
  */
 import { spawnSync } from "node:child_process";
-import { cpSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -40,12 +40,51 @@ function run(cmd: string, argv: string[], cwd: string, env: Record<string, strin
     if (r.status !== 0) throw new Error(`\`${cmd} ${argv.join(" ")}\` exited ${r.status}`);
 }
 
-/** Absolute build paths otherwise leak into panic messages and debug info and make the bytes machine-dependent. */
+/** cargo runs RUSTC_WRAPPER directly, so it needs an executable that runs rustc-wrapper.ts under this bun. */
+function rustcWrapper(): string {
+    mkdirSync(WORK, { recursive: true });
+    const script = join(import.meta.dir, "rustc-wrapper.ts");
+    if (process.platform === "win32") {
+        const cmd = join(WORK, "rustc-wrapper.cmd");
+        writeFileSync(cmd, `@"${process.execPath}" "${script}" %*\r\n`);
+        return cmd;
+    }
+    const sh = join(WORK, "rustc-wrapper");
+    writeFileSync(sh, `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
+    chmodSync(sh, 0o755);
+    return sh;
+}
+
+/**
+ * Absolute build paths otherwise leak into panic messages and debug info, and cargo's host-dependent
+ * -C metadata into TypeIds (see rustc-wrapper.ts); either makes the bytes machine-dependent.
+ */
 function rustflags(srcRoot: string): Record<string, string> {
     const cargoHome = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
     const sysroot = capture("rustc", ["--print", "sysroot"]);
     const flags = [`--remap-path-prefix=${srcRoot}=/src`, `--remap-path-prefix=${cargoHome}=/cargo`, `--remap-path-prefix=${sysroot}=/rustc`];
-    return { CARGO_ENCODED_RUSTFLAGS: flags.join("\x1f"), RUSTFLAGS: "" };
+    return { CARGO_ENCODED_RUSTFLAGS: flags.join("\x1f"), RUSTFLAGS: "", RUSTC_WRAPPER: rustcWrapper(), RUSTC_WORKSPACE_WRAPPER: "" };
+}
+
+/**
+ * The `producers` custom section names who distributed each tool ("Homebrew clang" vs "clang"),
+ * which the lock's version pins already cover and nothing at run time reads.
+ */
+function stripProducers(file: string): void {
+    const b = readFileSync(file);
+    const kept: Uint8Array[] = [b.subarray(0, 8)];
+    for (let p = 8; p < b.length;) {
+        const start = p;
+        const id = b[p++];
+        let size = 0;
+        for (let shift = 0, x = 0x80; x & 0x80; shift += 7) { x = b[p++]; size += (x & 0x7f) * 2 ** shift; }
+        const end = p + size;
+        const nameLen = b[p];
+        const custom = id === 0 && nameLen < 0x80 ? b.toString("utf8", p + 1, p + 1 + nameLen) : "";
+        if (custom !== "producers") kept.push(b.subarray(start, end));
+        p = end;
+    }
+    writeFileSync(file, Buffer.concat(kept));
 }
 
 const probes: Record<string, () => string> = {
@@ -60,8 +99,11 @@ const copy = (from: string, to: string): void => { mkdirSync(join(to, ".."), { r
 
 function cargoWasm(crate: string): string {
     const dir = join(ROOT, "tools", crate);
-    run("cargo", ["build", "--locked", "--release", "--lib", "--target", WASM], dir, { CARGO_TARGET_DIR: join(dir, "target"), ...rustflags(dir) });
-    return join(dir, "target", WASM, "release");
+    // Cargo's fingerprints ignore RUSTC_WRAPPER, so a target dir from another wrapper would be reused as-is.
+    const wrapperHash = createHash("sha256").update(readFileSync(join(import.meta.dir, "rustc-wrapper.ts"))).digest("hex").slice(0, 12);
+    const targetDir = join(dir, "target", `wrapper-${wrapperHash}`);
+    run("cargo", ["build", "--locked", "--release", "--lib", "--target", WASM], dir, { CARGO_TARGET_DIR: targetDir, ...rustflags(dir) });
+    return join(targetDir, WASM, "release");
 }
 
 const targets: Record<string, Target> = {
@@ -79,12 +121,17 @@ const targets: Record<string, Target> = {
                     "-C", "link-arg=--export=__heap_base", "-C", "link-arg=--max-memory=67108864",
                     `--remap-path-prefix=${ROOT}=/src`, "tools/build-dxt-kernel/lib.rs", "-o", out,
                 ], ROOT);
+                stripProducers(out);
             }
         },
     },
     "unpack-streaming": {
         needs: ["rustc"],
-        build() { copy(join(cargoWasm("build-unpack-streaming"), "unpack_streaming.wasm"), join(ROOT, "public/unpack-streaming.wasm")); },
+        build() {
+            const out = join(ROOT, "public/unpack-streaming.wasm");
+            copy(join(cargoWasm("build-unpack-streaming"), "unpack_streaming.wasm"), out);
+            stripProducers(out);
+        },
     },
     "unpack-buffered": {
         needs: ["rustc", "wasm-bindgen"],
@@ -95,6 +142,7 @@ const targets: Record<string, Target> = {
             rmSync(join(dir, "pkg-node"), { recursive: true, force: true });
             run("wasm-bindgen", ["--target", "web", "--out-dir", "pkg/", core], dir);
             run("wasm-bindgen", ["--target", "nodejs", "--out-dir", "pkg-node/", core], dir);
+            for (const pkg of ["pkg", "pkg-node"]) stripProducers(join(dir, pkg, "unpack_buffered_bg.wasm"));
             // The bindgen step rewrites the core, so ship its output, not the raw cargo artifact.
             copy(join(dir, "pkg/unpack_buffered_bg.wasm"), join(ROOT, "public/unpack-buffered.wasm"));
         },
@@ -128,6 +176,7 @@ const targets: Record<string, Target> = {
             const built = join(src, "build", WASM, "release", "v86.wasm");
             run("node", ["tools/check-wasm-exports.mjs", built], src);
             copy(built, join(ROOT, "public/v86.wasm"));
+            stripProducers(join(ROOT, "public/v86.wasm"));
         },
     },
     "video-decoder": {

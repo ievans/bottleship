@@ -46,10 +46,15 @@ function resolveDecoder(view: ResolverModuleView) {
     return [{ name: FN, address: DECODER }];
 }
 
+// @transient(per-call decode scratch, fully overwritten before each read)
 const compressed = new Uint8Array(INPUT_BYTES);
+// @transient(per-call decode scratch, fully overwritten before each read)
 const pcm = new Int16Array(SAMPLES);
+// @transient(per-call decode scratch, fully overwritten before each read)
 const finalIndex = new Int16Array(1);
+// @transient(per-call decode scratch, fully overwritten before each read)
 const pcmBytes = new Uint8Array(OUTPUT_BYTES);
+// @transient(per-call decode scratch, fully overwritten before each read)
 const pcmView = new DataView(pcmBytes.buffer);
 
 // The fourth header byte is reserved and the original masks bit 7 of the index.
