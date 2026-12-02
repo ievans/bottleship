@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.3](https://github.com/ievans/bottleship/compare/v0.9.2...v0.9.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* **battlefront:** mark ADPCM decode scratch buffers [@transient](https://github.com/transient) ([37e15f3](https://github.com/ievans/bottleship/commit/37e15f30c8a41a55e8d5c97c44defefcf097b154))
+* **build-wasm:** make wasm outputs host-independent; build on Linux ([faa5440](https://github.com/ievans/bottleship/commit/faa54400e5efbeb80866fb59d57947156743acf2))
+* **build-wasm:** make wasm outputs host-independent; build on Linux ([97e5c00](https://github.com/ievans/bottleship/commit/97e5c006e8c67941a3fd9225c3c70c93aa7401ec)), closes [#172](https://github.com/ievans/bottleship/issues/172)
+
 ## [0.9.2](https://github.com/ievans/bottleship/compare/v0.9.1...v0.9.2) (2026-11-29)
 
 
