@@ -9,8 +9,7 @@ both official expansions, and the Desert Combat and Galactic Conquest mods.
    of WWII** into the same folder if you want them. Their content goes under `Mods/XPack1`
    and `Mods/XPack2`.
 2. Update the install to 1.61b. The [official incremental patch][official-patch] expects
-   1.6.19. If you are starting from the four disc images on macOS, see the
-   [verified extraction recipe on issue #19][disc-recipe].
+   1.6.19. On macOS, you can also [stage the four disc images with BottleShip tools](#stage-from-disc-images).
 3. Copy the install to a staging folder. The stock retail executable, including the official
    1.61b executable, displayed a SafeDisc startup error in BottleShip. The tested build used
    `BF1942.exe` and the matching `Mod.dll` files from the
@@ -34,6 +33,69 @@ both official expansions, and the Desert Combat and Galactic Conquest mods.
 - **Galactic Conquest 8.5.** Run the [full installer][gc85] and copy its entire
   `Mods/GCMOD` folder into staging. Keep the installer layout, including
   `Mods/GCMOD/init.con` and the map archives under `Mods/GCMOD/Archives/bf1942/levels`.
+
+### Stage from disc images
+
+Run the following in Bash from a BottleShip checkout after `bun install`. This path was
+tested on a case-insensitive macOS filesystem. Set `ISO_DIR` to the directory containing
+the four images, `PATCH_EXE` to the downloaded [official patch][official-patch], and
+`COMPAT_ZIP` to the downloaded [compatibility archive][compat-archive].
+
+`iso-to-wgb --raw` reads the disc files first. The InstallShield extractor then restores
+the install layout and keeps the two expansion payloads separate.
+
+```bash
+set -e
+work="$(mktemp -d)"
+
+extract_disc() {
+  local name="$1"
+  shift
+  bun tools/iso-to-wgb.ts "$@" "$work/$name.wgb" --raw --exe Setup.exe
+  bun tools/wgb.ts extract-dir "$work/$name.wgb" rom "$work/$name"
+}
+
+extract_disc base "$ISO_DIR/Battlefield 1942 (CD 1).iso" "$ISO_DIR/Battlefield 1942 (CD 2).iso"
+extract_disc rtr "$ISO_DIR/Battlefield 1942 - Road to Rome.iso"
+extract_disc sw "$ISO_DIR/Battlefield 1942 - Secret Weapons.iso"
+
+GAME_DIR="$work/game"
+bun tools/unshield-extract.ts "$work/base/data1.hdr" "$GAME_DIR" --install-layout --quiet
+
+add_expansion() {
+  local disc="$1" mod="$2" source dest
+  source="$work/$disc-files"
+  dest="$GAME_DIR/Mods/$mod"
+  bun tools/unshield-extract.ts "$work/$disc/data1.hdr" "$source" --quiet
+  mkdir -p "$dest"
+  cp -R "$source/Archives" "$source/Movies" "$source/Music" "$dest/"
+  for name in init.con Mod.dll contentCrc32.con lexiconAll.dat DrvMgt.dll \
+    SECDRV.SYS bfdist.vlu 00000000.016 00000000.256; do
+    if [ -f "$source/$name" ]; then cp "$source/$name" "$dest/"; fi
+  done
+  for overlay in "$GAME_DIR/Patch Data/$mod" "$GAME_DIR/$mod"; do
+    if [ -d "$overlay" ]; then cp -R "$overlay/." "$dest/"; fi
+  done
+}
+add_expansion rtr XPack1
+add_expansion sw XPack2
+
+bun tools/cab-extract.ts "$PATCH_EXE" "$work/patch" --quiet
+bun tools/unshield-extract.ts "$work/patch/Disk1/data1.hdr" \
+  "$work/patch-files" --install-layout --quiet
+cp "$work/patch-files/"{BF1942.exe,BF1942_w32ded.exe} "$GAME_DIR/"
+cp "$work/patch-files/mods/bf1942/"{init.con,contentCrc32.con} "$GAME_DIR/Mods/bf1942/"
+
+bun tools/zip-extract.ts "$COMPAT_ZIP" "$work/compat"
+cp "$work/compat/BF1942.exe" "$GAME_DIR/"
+for mod in bf1942 XPack1 XPack2; do
+  cp "$work/compat/Mods/$mod/Mod.dll" "$GAME_DIR/Mods/$mod/"
+done
+printf 'Staged install: %s\n' "$GAME_DIR"
+```
+
+Set `renderer.setFullScreen 0` in the staged `Mods/bf1942/Settings/VideoDefault.con`, then
+optionally add the community mod folders and run the pack command with this `GAME_DIR`.
 
 ## Pack and launch
 
@@ -68,7 +130,6 @@ the map rotation, and press **Start Local**. A second player is required for the
 scored round. Save/load, LAN joining, and an Internet match are still open on [issue #19][issue].
 
 [official-patch]: https://www.gamepressure.com/download/battlefield-1942-v1619-v161b-patch/z319ed
-[disc-recipe]: https://github.com/ievans/bottleship/issues/19#issuecomment-7439518726
 [compat-archive]: https://files.bf1942.online/game/bf1942_master_server_patch.zip
 [dc07]: https://www.moddb.com/games/battlefield-1942/downloads/desert-combat-mod-v07-full
 [dc-final]: https://www.moddb.com/mods/desert-combat/downloads/desert-combat-07-to-final-update
