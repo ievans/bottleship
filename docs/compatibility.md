@@ -97,6 +97,7 @@ GOG extraction does not establish gameplay coverage for that installer edition.
 | Serious Sam: The First Encounter (Classic) | playable | ✓ |
 | KKND2: Krossfire | playable | ✓ |
 | Painkiller Black Edition | playable | ✓ |
+| [Battlefield 1942 1.61b, expansions, and community mods](battlefield-1942.md) | single player playable / Galactic Conquest local warmup verified | |
 | Empire Earth (2.00, single player) | playable‡ | |
 | Empire Earth: The Art of Conquest (1.00, single player) | playable‡ | |
 | Command & Conquer (Tiberian Dawn, Win95 edition) | playable | |
