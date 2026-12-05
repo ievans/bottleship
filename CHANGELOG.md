@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.4](https://github.com/ievans/bottleship/compare/v0.9.3...v0.9.4) (2026-12-05)
+
+
+### Performance Improvements
+
+* **battlefront:** reproduce the Wasm D3DX experiment ([aca0251](https://github.com/ievans/bottleship/commit/aca0251c0c36d78d76fbd5d572cfa9ba0c0537e7))
+* **battlefront:** reproduce the Wasm D3DX experiment ([b8789e7](https://github.com/ievans/bottleship/commit/b8789e737b9cde626e49b3cabf874799fafa87cd))
+
 ## [0.9.3](https://github.com/ievans/bottleship/compare/v0.9.2...v0.9.3) (2026-11-30)
 
 
