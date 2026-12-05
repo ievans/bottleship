@@ -22,13 +22,15 @@ import capstone
 
 ENTRY = "rom/Battlefront.exe"
 RETAIL_SHA256 = "f5d7b3c2fd4ae6602180d20630869a89c415f3100228ee250cf8493f80826596"
-FOLDED_SHA256 = "d27f5c7e5c9b3a3c5be56dec9acc38a1bcf1653c17abea29e0e3548e07a7065d"
+FOLDED_SHA256 = "5f62c16a58bbc454e97bcfe0330f7d6112c1afcbd11310130a963ef84267f7f9"
 TEXT_VA = 0x401000
 TEXT_OFFSET = 0x400
 FIRST_THUNK = 0x401005
 THUNK_END = 0x41BFFE
 FIRST_BODY = 0x41C000
 TEXT_END = 0x7D564A
+# The runtime ADPCM fix checks the original displacement in its helper signature.
+ADPCM_SIGNATURE_CALL = 0x732726
 
 
 def fold_branches(image: bytes) -> tuple[bytes, int]:
@@ -80,6 +82,7 @@ def fold_branches(image: bytes) -> tuple[bytes, int]:
             if next_ip != address and next_ip not in visited:
                 pending.append(next_ip)
 
+    sites.pop(ADPCM_SIGNATURE_CALL)
     patched = bytearray(image)
     for address, displacement in sites.items():
         pack_into("<i", patched, TEXT_OFFSET + address - TEXT_VA + 1, displacement)
