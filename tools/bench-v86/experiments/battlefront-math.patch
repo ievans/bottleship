@@ -1,0 +1,72 @@
+--- a/src/rust/cpu/hypercall.rs
++++ b/src/rust/cpu/hypercall.rs
+@@ -73 +73 @@
+-    read_reg32, safe_read32s, safe_write32, write_reg32, EAX, EDX, ESP,
++    read_reg32, safe_read32s, safe_write32, write_reg32, EAX, EDX, ESP, ECX,
+@@ -423,0 +424 @@
++        87..=94 => handle_battlefront_math_probe(handler_id),
+@@ -2660,0 +2662,64 @@
++// Opt-in lab ABI. The stock runtime never registers these dispatch IDs.
++#[no_mangle]
++pub extern "C" fn battlefront_math_probe_abi() -> u32 { 1 }
++
++#[inline]
++unsafe fn bf_float(base: u32, index: usize) -> f64 {
++    memory::mem8.add(base as usize + index * 4).cast::<f32>().read_unaligned() as f64
++}
++
++#[inline]
++unsafe fn bf_axis(x: f64, y: f64, z: f64, base: u32, col: usize) -> f64 {
++    x * bf_float(base, col) + y * bf_float(base, col + 4) + z * bf_float(base, col + 8)
++}
++
++unsafe fn handle_battlefront_math_probe(op: u8) -> bool {
++    use super::bulk_memory::resident_span;
++    let stack = (read_reg32(ESP) as u32).wrapping_add(4);
++    let wrapped = op >= 91;
++    let op = if wrapped { op - 4 } else { op };
++    let has_matrix = op != 89;
++    let matrix_in_ecx = wrapped && (op == 87 || op == 88);
++    let stack_len = if has_matrix && !matrix_in_ecx { 12 } else { 8 };
++    if !resident_span(stack, stack_len, false) { return false; }
++    let args = memory::mem8.add(stack as usize).cast::<u32>();
++    let out = args.read_unaligned();
++    let lhs = args.add(1).read_unaligned();
++    let rhs = if matrix_in_ecx { read_reg32(ECX) as u32 }
++        else if has_matrix { args.add(2).read_unaligned() } else { 0 };
++    let dimension = if op == 90 {16} else {3};
++    if !resident_span(out, dimension * 4, true) || !resident_span(lhs, dimension * 4, false)
++        || has_matrix && !resident_span(rhs, 64, false) { return false; }
++
++    let mut result = [0f32; 16];
++    let x = bf_float(lhs, 0);
++    let y = bf_float(lhs, 1);
++    let z = bf_float(lhs, 2);
++    match op {
++        87 => {
++            let w = bf_axis(x, y, z, rhs, 3) + bf_float(rhs, 15);
++            if w == 0.0 { write_reg32(EAX, if wrapped { out as i32 } else { 0 }); return true; }
++            for c in 0..3 { result[c] = ((bf_axis(x, y, z, rhs, c) + bf_float(rhs, 12 + c)) / w) as f32; }
++        }
++        88 => for c in 0..3 { result[c] = bf_axis(x, y, z, rhs, c) as f32; },
++        89 => {
++            let length = (x*x + y*y + z*z).sqrt();
++            if length == 0.0 { write_reg32(EAX, if wrapped { out as i32 } else { 0 }); return true; }
++            result[0] = (x / length) as f32;
++            result[1] = (y / length) as f32;
++            result[2] = (z / length) as f32;
++        }
++        90 => for row in (0..16).step_by(4) {
++            let x = bf_float(lhs, row);
++            let y = bf_float(lhs, row + 1);
++            let z = bf_float(lhs, row + 2);
++            let w = bf_float(lhs, row + 3);
++            for c in 0..4 { result[row + c] = (bf_axis(x, y, z, rhs, c) + w * bf_float(rhs, c + 12)) as f32; }
++        },
++        _ => return false,
++    }
++    std::ptr::copy_nonoverlapping(result.as_ptr().cast::<u8>(), memory::mem8.add(out as usize), dimension as usize * 4);
++    write_reg32(EAX, out as i32);
++    true
++}
++
