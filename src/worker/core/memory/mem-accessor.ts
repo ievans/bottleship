@@ -234,12 +234,9 @@ export class Mem {
     /**
      * Cached DataView over the CURRENT guest view.
      *
-     * Every scalar accessor below builds a DataView per call, which is fine at one
-     * read but not at ten per vertex. Keyed on the VIEW, not its ArrayBuffer: the
-     * view carries the base this DataView is built at, so two sub-views over one
-     * buffer must not share an entry — a buffer-only key would silently displace
-     * every read by the difference. Growth replaces the view too, which is what
-     * makes holding this across turns legal where holding a Uint8Array is not.
+     * Float32 reads and writes share this DataView. Its cache key includes the
+     * current guest view's offset and length through object identity. Memory
+     * growth replaces that view, so the next access rebuilds the cached view.
      */
     private static cachedFloatView: DataView | null = null;
     private static cachedFloatMem: Uint8Array | null = null;
@@ -331,8 +328,7 @@ export class Mem {
         const mem = this.ensure(address, 4, "w", "Mem.writeFloat32", "write");
         if (!mem) return false;
         if (this.dataRoutes) { this.dataRoutes.writeFloat(address, value, 4); return true; }
-        const view = new DataView(mem.buffer, mem.byteOffset, mem.byteLength);
-        view.setFloat32(address, value, true);
+        this.floatView(mem).setFloat32(address, value, true);
         return true;
     }
 
