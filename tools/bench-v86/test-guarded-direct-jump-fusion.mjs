@@ -45,6 +45,53 @@ function fixture(rewrite) {
     return bytes.buffer;
 }
 
+// Run the compiled CALL block directly so its local retirement allowance is
+// tested without the outer run loop resetting the current slice's start counter.
+function checkCompiledCaller(cpu, w, enabled) {
+    const caller = entry + 12;
+    // The return site's DEC and JNZ enter the local CALL block. Both instructions
+    // count toward the same activation's retirement allowance.
+    const resume = caller + 5;
+    const memory = new DataView(cpu.wasm_memory.buffer);
+    const meta = w.jit_debug_meta_lo(resume >>> 12) >>> 0;
+    const slab = meta & 0xffff;
+    if (!slab) throw new Error("The caller's dispatch slab was not published.");
+    const at = (w.jit_get_dispatch_slabs_ptr() >>> 0) + slab * 8192 + (resume & 0xfff) * 2;
+    const state = memory.getUint16(at, true) - 1;
+    const compiled = cpu.wm.wasm_table.get((meta >>> 16) + 1024);
+    if (state < 0 || !compiled) throw new Error("The compiled return site was not published.");
+
+    const page = w.get_hypercall_page_ptr() >>> 0;
+    const start = w.jit_direct_jump_cycle_start() >>> 0;
+    memory.setUint32(page + 8, 1, true);
+    const check = (budget, census, expectedRetired, expectedEip) => {
+        memory.setUint32(page, budget, true);
+        w.set_opstats(Number(census));
+        cpu.in_hlt[0] = 0;
+        cpu.instruction_pointer[0] = resume;
+        cpu.reg32[1] = 2;
+        cpu.reg32[4] = stack;
+        const before = (start + 5) >>> 0;
+        cpu.instruction_counter[0] = before;
+        const folded = w.jit_fused_direct_jumps() >>> 0;
+
+        compiled(state);
+
+        const retired = (cpu.instruction_counter[0] - before) >>> 0;
+        const eip = cpu.instruction_pointer[0] >>> 0;
+        const delta = ((w.jit_fused_direct_jumps() >>> 0) - folded) >>> 0;
+        if (retired !== expectedRetired || eip !== expectedEip || delta !== expectedRetired - 3 ||
+            (cpu.reg32[4] >>> 0) !== stack - 4 || (cpu.read32s(stack - 4) >>> 0) !== caller + 5) {
+            throw new Error(`Unexpected compiled CALL result: ${JSON.stringify({ enabled, budget, census, retired, eip, delta })}`);
+        }
+    };
+
+    check(9, false, enabled ? 4 : 3, enabled ? target : thunk);
+    check(8, false, 3, thunk);
+    check(9, true, 3, thunk);
+    w.set_opstats(0);
+}
+
 async function run(enabled, rewrite) {
     const em = new V86({ autostart: false, memory_size: 16 << 20, wasm_path: wasm, log_level: 0 });
     await new Promise(resolve => em.add_listener("emulator-loaded", resolve));
@@ -59,15 +106,19 @@ async function run(enabled, rewrite) {
         w.set_jit_fuse_direct_jump(Number(enabled));
         if (w.get_jit_fuse_direct_jump() !== Number(enabled)) throw new Error("JIT setting failed.");
         cpu.load_multiboot(fixture(rewrite));
+        const instructionStart = cpu.instruction_counter[0] >>> 0;
         await new Promise((resolve, reject) => {
             const timer = setTimeout(() => reject(new Error("Guest fixture did not halt.")), 20000);
             em.bus.register("cpu-event-halt", () => { clearTimeout(timer); em.stop(); resolve(); });
             em.run();
         });
-        const state = [cpu.reg32[0] >>> 0, cpu.reg32[1] >>> 0, cpu.reg32[4] >>> 0, cpu.instruction_counter[0] >>> 0];
+        const state = [cpu.reg32[0] >>> 0, cpu.reg32[1] >>> 0, cpu.reg32[4] >>> 0, (cpu.instruction_counter[0] - instructionStart) >>> 0];
         const folded = w.jit_fused_direct_jumps();
         console.log({ enabled, rewrite, state, folded });
         if (state[0] !== iterations * (rewrite ? 1.5 : 1) || state[1] !== 0 || state[2] !== stack) throw new Error("Unexpected guest result.");
+        const expectedRetired = rewrite ? 3325005 : 2100004;
+        if (state[3] !== expectedRetired) throw new Error(`Expected ${expectedRetired} retired instructions, got ${state[3]}.`);
+        if (!rewrite) checkCompiledCaller(cpu, w, enabled);
         if (enabled ? folded === 0 : folded !== 0) throw new Error("Fold count disagrees with the setting.");
         if (enabled) {
             const page = w.get_hypercall_page_ptr() >>> 0;
