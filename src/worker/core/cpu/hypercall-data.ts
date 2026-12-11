@@ -148,9 +148,26 @@ const HANDLER_MEMCMP = 62;
 const HANDLER_MEMMOVE = 84;
 const HANDLER_MEMCHR = 85;
 const HANDLER_TLS_SET_VALUE = 86;
+const HANDLER_D3DX_VEC3_TRANSFORM_COORD = 87;
+const HANDLER_D3DX_VEC3_TRANSFORM_NORMAL = 88;
+const HANDLER_D3DX_VEC3_NORMALIZE = 89;
+const HANDLER_D3DX_MATRIX_MULTIPLY = 90;
+const HANDLER_D3DX_QUATERNION_NORMALIZE = 95;
+const HANDLER_D3DX_MATRIX_ROTATION_QUATERNION = 96;
 const BULK_MEMORY_HANDLERS = new Set([HANDLER_MEMMOVE, HANDLER_MEMCHR]);
 /** Must match `get_bulk_memory_abi()` in vendor/v86/src/rust/cpu/bulk_memory.rs. */
 const BULK_MEMORY_ABI = 1;
+
+/** Must match get_d3dx_math_abi() in the engine. */
+const D3DX_MATH_ABI = 1;
+const D3DX_MATH_HANDLERS = new Set([
+    HANDLER_D3DX_VEC3_TRANSFORM_COORD,
+    HANDLER_D3DX_VEC3_TRANSFORM_NORMAL,
+    HANDLER_D3DX_VEC3_NORMALIZE,
+    HANDLER_D3DX_MATRIX_MULTIPLY,
+    HANDLER_D3DX_QUATERNION_NORMALIZE,
+    HANDLER_D3DX_MATRIX_ROTATION_QUATERNION,
+]);
 // Scheduler hypercalls (Tier 4)
 const HANDLER_SLEEP = 63;
 const HANDLER_TLS_GET_VALUE = 64;
@@ -273,6 +290,12 @@ const HANDLER_MAP: Record<string, number> = {
     // TlsSetValue — stores into the TEB TLS array (the scheduler's storage for slots
     // 0..63). Unallocated and expansion indices fall through to the scheduler.
     'kernel32.tlssetvalue': HANDLER_TLS_SET_VALUE,
+    'd3dx9.d3dxvec3transformcoord': HANDLER_D3DX_VEC3_TRANSFORM_COORD,
+    'd3dx9.d3dxvec3transformnormal': HANDLER_D3DX_VEC3_TRANSFORM_NORMAL,
+    'd3dx9.d3dxvec3normalize': HANDLER_D3DX_VEC3_NORMALIZE,
+    'd3dx9.d3dxmatrixmultiply': HANDLER_D3DX_MATRIX_MULTIPLY,
+    'd3dx9.d3dxquaternionnormalize': HANDLER_D3DX_QUATERNION_NORMALIZE,
+    'd3dx9.d3dxmatrixrotationquaternion': HANDLER_D3DX_MATRIX_ROTATION_QUATERNION,
     'kernel32.flsgetvalue': HANDLER_FLS_GET_VALUE,
     // Pointer validation via page probe (EA titles call these per-pointer in hot loops).
     // Read-only probe; falls back to JS on any probe fault (decommit/CoW disambiguation).
@@ -1170,6 +1193,10 @@ export class HypercallDataManager {
         // dispatch answers with an untouched EAX rather than declining. Registering only
         // when the engine reports the ABI keeps such a build on its JS fallbacks.
         if (BULK_MEMORY_HANDLERS.has(handlerId) && this.bulkMemoryAbi() !== BULK_MEMORY_ABI) return;
+        if (D3DX_MATH_HANDLERS.has(handlerId)) {
+            const capability = (this.cpu as any)?.wm?.exports?.get_d3dx_math_abi;
+            if (typeof capability !== "function" || capability() !== D3DX_MATH_ABI) return;
+        }
 
         this.refreshViews();
         if (!this.view) return;
