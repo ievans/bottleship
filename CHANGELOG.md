@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.9.4](https://github.com/ievans/bottleship/compare/v0.9.3...v0.9.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* keep D3DX handler metadata immutable ([aa32a0f](https://github.com/ievans/bottleship/commit/aa32a0fb80f6c165304a5964bff2cde97dfb24bd))
+
+
+### Performance Improvements
+
+* **battlefront:** add verified GOG linker jump folding ([79d0408](https://github.com/ievans/bottleship/commit/79d040897253d2b7d1ef88ef4b49046358a309e2))
+* **battlefront:** preserve the audio decoder fingerprint ([7dd0db8](https://github.com/ievans/bottleship/commit/7dd0db86233cc18fb018cf3c77aa662c8acc8575))
+* **battlefront:** reproduce the Wasm D3DX experiment ([aca0251](https://github.com/ievans/bottleship/commit/aca0251c0c36d78d76fbd5d572cfa9ba0c0537e7))
+* **battlefront:** reproduce the Wasm D3DX experiment ([b8789e7](https://github.com/ievans/bottleship/commit/b8789e737b9cde626e49b3cabf874799fafa87cd))
+* bypass direct linker thunks in Battlefront bundles ([3786e50](https://github.com/ievans/bottleship/commit/3786e50ee464b9a8640a3fb983d3c08b982ac119))
+* bypass direct linker thunks in Battlefront bundles ([055b01a](https://github.com/ievans/bottleship/commit/055b01a0c42fce1c67e2704f3a94e01b5e085881))
+* **d3dx9:** read matrices in one checked span ([12ed818](https://github.com/ievans/bottleship/commit/12ed8181004bde1595042420f46bf9ef5313257d))
+* **d3dx9:** read matrices in one checked span ([dc0821e](https://github.com/ievans/bottleship/commit/dc0821efb06f36ac90ad742b174b00e786217e5d))
+* enable Wasm D3DX math on compatible engines ([8ee9af2](https://github.com/ievans/bottleship/commit/8ee9af211a4dc95a3cdc1b802e0c8a1d861468e0))
+* **memory:** reuse the guest DataView for float32 stores ([32a1e88](https://github.com/ievans/bottleship/commit/32a1e88f8a9d1c12010bebfeba5aa0b6597a1fee))
+* **memory:** reuse the guest DataView for float32 stores ([a08b229](https://github.com/ievans/bottleship/commit/a08b2299e34ecb5359a7d8cd83d175e08765c4c5))
+* register compatible D3DX math handlers ([310b290](https://github.com/ievans/bottleship/commit/310b2901047847f4fab31de55d38e1c7374a5f60))
+* **v86:** benchmark six D3DX math imports through Wasm ([595fed8](https://github.com/ievans/bottleship/commit/595fed8f55fe979533013744489b9bd979b34f76))
+* **v86:** experiment with guarded direct-jump fusion ([557ddb1](https://github.com/ievans/bottleship/commit/557ddb1869fed915e682dc567defab05f7ca36fc))
+* **v86:** test generic chaining for single-jump blocks ([5240c5c](https://github.com/ievans/bottleship/commit/5240c5c201290d4b0c2e2f91e6851b31fb7c5f6d))
+* **v86:** test generic chaining for single-jump blocks ([4b1e156](https://github.com/ievans/bottleship/commit/4b1e15602faf5530de15b5473505bd3126190af5))
+
 ## [0.9.3](https://github.com/ievans/bottleship/compare/v0.9.2...v0.9.3) (2026-11-30)
 
 
