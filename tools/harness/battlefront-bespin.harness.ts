@@ -28,7 +28,7 @@ for (const { label, x, y, waitMs, doubleClick } of route) {
     const position = pointer.named.evalWorker as [number, number];
     const click = harness().moveRelative(x - position[0], y - position[1])
         .sleep(160).clickHere(130);
-    if (doubleClick) click.sleep(90).clickHere(130);
+    if (doubleClick) click.sleep(220).clickHere(130);
     const result = await click.sleep(waitMs).run();
     if (!result.ok) throw new Error(`${label}: ${result.error?.message}`);
     console.log(label);
