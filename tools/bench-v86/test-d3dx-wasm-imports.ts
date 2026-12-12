@@ -83,6 +83,13 @@ async function run(id: number, variant: Case, mode: Mode) {
         cpu.reboot_internal();
         cpu.reset_memory();
         cpu.load_multiboot(fixture(args, variant === "cold" ? [out] : [out, lhs, rhs]));
+        const { SHIPPING_JIT, applyCodegenSwitches } = await import("../jit-config/shipping.mjs");
+        for (const [index, value] of SHIPPING_JIT) {
+            if (wasm.set_jit_config(index, value) !== 0 || (wasm.get_jit_config(index) >>> 0) !== value) {
+                throw new Error(`Shipping JIT configuration mismatch at index ${index}.`);
+            }
+        }
+        applyCodegenSwitches(wasm);
         const mem = cpu.mem8 as Uint8Array;
         const view = new DataView(mem.buffer, mem.byteOffset, mem.byteLength);
         const normal = op === 3 ? identity : op >= 4 ? [3,4,-1,6] : [3,4,0];

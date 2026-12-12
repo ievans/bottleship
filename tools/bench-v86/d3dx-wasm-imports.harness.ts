@@ -8,6 +8,10 @@ const start = `
     const process=System.getInstance().process;
     const w=globalThis.preemption.getWasmExports();
     if (w.d3dx_math_probe_abi?.()!==2) throw new Error("Expected the six-handler math engine.");
+    const expectedDigest=${JSON.stringify(process.env.BF_LAB_SHA ?? '')};
+    if(!expectedDigest || globalThis.__v86EngineLoad?.sha256!==expectedDigest){
+        throw new Error("Set BF_LAB_SHA to the SHA-256 from prepare-d3dx-wasm-imports.mjs and boot that engine.");
+    }
     const hp=w.get_hypercall_page_ptr()>>>0;
     if(!new DataView(process.getCurrentMemory().buffer).getUint32(hp+8,true)){
         throw new Error("Wasm dispatch is disabled.");
