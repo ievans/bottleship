@@ -160,7 +160,7 @@ const BULK_MEMORY_ABI = 1;
 
 /** Must match get_d3dx_math_abi() in the engine. */
 const D3DX_MATH_ABI = 1;
-const D3DX_MATH_HANDLERS = new Set([
+const D3DX_MATH_HANDLERS = Object.freeze([
     HANDLER_D3DX_VEC3_TRANSFORM_COORD,
     HANDLER_D3DX_VEC3_TRANSFORM_NORMAL,
     HANDLER_D3DX_VEC3_NORMALIZE,
@@ -1193,7 +1193,7 @@ export class HypercallDataManager {
         // dispatch answers with an untouched EAX rather than declining. Registering only
         // when the engine reports the ABI keeps such a build on its JS fallbacks.
         if (BULK_MEMORY_HANDLERS.has(handlerId) && this.bulkMemoryAbi() !== BULK_MEMORY_ABI) return;
-        if (D3DX_MATH_HANDLERS.has(handlerId)) {
+        if (D3DX_MATH_HANDLERS.includes(handlerId)) {
             const capability = (this.cpu as any)?.wm?.exports?.get_d3dx_math_abi;
             if (typeof capability !== "function" || capability() !== D3DX_MATH_ABI) return;
         }
