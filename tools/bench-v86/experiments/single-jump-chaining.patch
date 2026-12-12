@@ -1,0 +1,35 @@
+--- a/src/rust/jit.rs
++++ b/src/rust/jit.rs
+@@ -1820,0 +1821,13 @@
++
++static mut JIT_CHAIN_SINGLE_JUMP: bool = false;
++
++#[no_mangle]
++pub fn set_jit_chain_single_jump(enabled: u32) {
++    unsafe { JIT_CHAIN_SINGLE_JUMP = enabled != 0; }
++}
++
++#[no_mangle]
++pub fn get_jit_chain_single_jump() -> u32 {
++    unsafe { JIT_CHAIN_SINGLE_JUMP as u32 }
++}
++
+@@ -4902,0 +4916 @@
++    single_jump: bool,
+@@ -4904 +4918 @@
+-    if !block_chaining_enabled() {
++    if !block_chaining_enabled() && !single_jump {
+@@ -5659,0 +5674,7 @@
++                        // A rel32 JMP by itself is a common compiler/linker thunk.
++                        // Opt in to the existing guarded chain for this small subset.
++                        let single_jump = unsafe { JIT_CHAIN_SINGLE_JUMP }
++                            && jump_offset_is_32
++                            && block.number_of_instructions == 1
++                            && block.end_addr - block.addr == 5
++                            && memory::read8(block.addr) == 0xe9;
+@@ -5663,0 +5685 @@
++                            single_jump,
+@@ -5969,0 +5992 @@
++                                    false,
+@@ -7101,0 +7125 @@
++        if JIT_CHAIN_SINGLE_JUMP { add(0x4a4d_5031); }
