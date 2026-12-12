@@ -125,3 +125,26 @@ describe("opt-in external guest data routes", () => {
         expect(Mem.readUint32(A)).toBe(0x5a5a5a5a);
     });
 });
+
+
+it("writes floats to the current guest view across offsets and memory growth", () => {
+    const wasm = new WebAssembly.Memory({ initial: 1 });
+    let memory = new Uint8Array(wasm.buffer, 0x100, 0x100);
+    Mem.bind(() => memory);
+    try {
+        expect(Mem.writeFloat32(4, 1.25)).toBe(true);
+        expect(Mem.readFloat32(4)).toBe(1.25);
+        memory = new Uint8Array(wasm.buffer, 0x200, 0x100);
+        expect(Mem.writeFloat32(4, -2.5)).toBe(true);
+        expect(Mem.readFloat32(4)).toBe(-2.5);
+        expect(new DataView(wasm.buffer).getFloat32(0x104, true)).toBe(1.25);
+
+        wasm.grow(1);
+        memory = new Uint8Array(wasm.buffer, 0x200, 0x100);
+        expect(Mem.writeFloat32(4, 6.75)).toBe(true);
+        expect(Mem.readFloat32(4)).toBe(6.75);
+        expect(new DataView(wasm.buffer).getFloat32(0x204, true)).toBe(6.75);
+    } finally {
+        Mem.bind(() => new Uint8Array(0));
+    }
+});
