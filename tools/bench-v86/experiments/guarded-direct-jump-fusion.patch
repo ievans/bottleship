@@ -1,0 +1,83 @@
+--- a/src/rust/jit.rs
++++ b/src/rust/jit.rs
+@@ -1820,0 +1821,57 @@
++
++static mut JIT_FUSE_DIRECT_JUMP: bool = false;
++static mut JIT_FUSED_DIRECT_JUMPS: u32 = 0;
++
++#[no_mangle]
++pub fn set_jit_fuse_direct_jump(enabled: u32) {
++    unsafe { JIT_FUSE_DIRECT_JUMP = enabled != 0; }
++}
++#[no_mangle]
++pub fn get_jit_fuse_direct_jump() -> u32 {
++    unsafe { JIT_FUSE_DIRECT_JUMP as u32 }
++}
++#[no_mangle]
++pub fn jit_fused_direct_jumps() -> u32 {
++    unsafe { JIT_FUSED_DIRECT_JUMPS }
++}
++
++// Expose the live slice origin to the differential fixture.
++#[no_mangle]
++pub unsafe fn jit_direct_jump_cycle_start() -> u32 {
++    cpu::jit_cycle_start_instruction_counter
++}
++
++// Fold a resident E9 after the caller executed its own branch (including CALL's
++// stack push). A missing or changed mapping leaves ordinary dispatch in charge.
++#[no_mangle]
++pub unsafe fn jit_try_fuse_direct_jump(retired: u32) -> u32 {
++    let ip = *global_pointers::instruction_pointer as u32;
++    let elapsed = (*global_pointers::instruction_counter)
++        .wrapping_sub(cpu::jit_cycle_start_instruction_counter).wrapping_add(retired);
++    // A folded E9 would not run the generated opcode counter.
++    if opstats::opstats_enabled() || cpu::DBG_ENABLED || *global_pointers::flags & cpu::FLAG_TRAP != 0
++        || elapsed >= hypercall::read_cycle_limit() || *global_pointers::in_hlt
++        || hypercall::eip_at_park(ip) || ip & 0xfff > 0xffb
++    {
++        return 0;
++    }
++    let entry = cpu::tlb_data[(ip >> 12) as usize];
++    let reject = cpu::TLB_IN_MAPPED_RANGE
++        | if *global_pointers::cpl == 3 { cpu::TLB_NO_USER } else { 0 };
++    if entry & (cpu::TLB_VALID | reject) != cpu::TLB_VALID {
++        return 0;
++    }
++    let address = ((entry as u32 & !0xfff) ^ ip).wrapping_sub(memory::mem8 as u32);
++    if address > (*global_pointers::memory_size).saturating_sub(5)
++        || memory::read8_no_mmap_check(address) != 0xe9
++    {
++        return 0;
++    }
++
++    let displacement = memory::read32_no_mmap_check(address + 1) as u32;
++    *global_pointers::instruction_pointer = ip.wrapping_add(5).wrapping_add(displacement) as i32;
++    JIT_FUSED_DIRECT_JUMPS = JIT_FUSED_DIRECT_JUMPS.wrapping_add(1);
++    1
++}
++
++
+@@ -5657,0 +5715,20 @@
++                        if unsafe { JIT_FUSE_DIRECT_JUMP }
++                            && jump_offset_is_32 && state_flags.is_32() && state_flags.has_flat_segmentation()
++                            && block.end_addr - block.last_instruction_addr == 5
++                            && matches!(memory::read8(block.last_instruction_addr), 0xe8 | 0xe9)
++                        {
++                            let target = block.virt_addr
++                                .wrapping_add((block.end_addr - block.addr) as i32)
++                                .wrapping_add(jump_offset);
++                            if target as u32 & 0xfff <= 0xffb
++                                && unsafe { cpu::translate_address_no_fault(target, false) }
++                                    .is_some_and(|phys| memory::read8_no_mmap_check(phys) == 0xe9)
++                            {
++                                ctx.builder.get_local(&ctx.instruction_counter);
++                                ctx.builder.get_local(&ctx.instruction_counter);
++                                ctx.builder.call_fn1_ret("jit_try_fuse_direct_jump");
++                                ctx.builder.add_i32();
++                                ctx.builder.set_local(&ctx.instruction_counter);
++                            }
++                        }
++
+@@ -7101,0 +7179 @@
++        if JIT_FUSE_DIRECT_JUMP { add(0x4a4d_5032); }
