@@ -14,12 +14,7 @@ export function u32AsFloat(value: number): number {
 function readMatrix(addr: number): Float32Array | null {
     if (!addr) return null;
     const out = new Float32Array(16);
-    for (let i = 0; i < 16; i++) {
-        const v = Mem.readFloat32(addr + i * 4);
-        if (v === null) return null;
-        out[i] = v;
-    }
-    return out;
+    return Mem.readFloat32Into(addr, out.length, out) ? out : null;
 }
 
 function writeMatrix(addr: number, m: Float32Array): boolean {
