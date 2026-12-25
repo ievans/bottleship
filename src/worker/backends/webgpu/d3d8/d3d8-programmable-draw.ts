@@ -46,6 +46,7 @@ import { RenderFramePool } from "../render-frame";
 import { buildColorTargetState, computeBlendKey } from "../d3d9/d3d9-blend";
 import {
     linkProgram,
+    type RawVertexElement,
     compileVertexShader,
     computeCubeMask,
     PROG_BIND,
@@ -111,6 +112,7 @@ export interface FfpVertexStage {
     variantKey: string;
     /** Stages whose `tex` fetch divides by .w (ps_1_1-1_3 + D3DTTFF_PROJECTED). */
     projectedMask: number;
+    fvfDecl?: RawVertexElement[];
 }
 
 /**
@@ -174,14 +176,15 @@ export class D3D8ProgrammableRenderer {
     }
 
     /**
-     * The vertex stage for a declaration-only vertex shader paired with a pixel shader:
+     * The vertex stage for a declaration-only vertex shader or an FVF paired with a pixel shader:
      * D3D runs fixed-function vertex processing into the programmable pixel stage, so the
      * link gets that processing as synthesized vs_1_1 (ffp-vertex-synth.ts). Whether the
      * pairing has one is the adapter's CPU planner's answer (d3d8-draw-planner.ts); this
      * compiles the stage it names, once per spec.
      */
     resolveFfpVertexStage(adapter: D3D8DeviceAdapter, shaders: D3D8ShaderRegistry): FfpVertexStage | null {
-        const plan = adapter.ffpVertexPlanner.resolve(adapter.renderStates, adapter.textureStates, shaders);
+        const plan = adapter.ffpVertexPlanner.resolve(
+            adapter.renderStates, adapter.textureStates, shaders, adapter.getActiveVertexToken());
         if (plan === this.ffpLastPlan) return this.ffpLastStage;
         this.ffpLastPlan = plan;
         this.ffpLastStage = plan ? this.compileFfpVertexStage(plan) : null;
@@ -199,6 +202,7 @@ export class D3D8ProgrammableRenderer {
                 compiled: compileVertexShader(synthesizeFfpVertexShader(plan.spec)),
                 variantKey: `${buildD3D8FfpVariantKey(0, projectedMask, null)}:fv${plan.key}`,
                 projectedMask,
+                fvfDecl: plan.fvfDecl,
             };
             this.ffpVertexStages.set(plan.key, stage);
         }
@@ -429,15 +433,15 @@ export class D3D8ProgrammableRenderer {
         indexFormat?: GPUIndexFormat,
     ): number {
         const vsObj = shaders.getActiveVs();
-        if (!vsObj) return -1;
-        const ffpVertex = vsObj.compiled ? null : this.resolveFfpVertexStage(adapter, shaders);
-        const vs = vsObj.compiled ?? ffpVertex?.compiled;
-        if (!vs) return -1;
+        const ffpVertex = vsObj?.compiled ? null : this.resolveFfpVertexStage(adapter, shaders);
+        const vs = vsObj?.compiled ?? ffpVertex?.compiled;
+        const decl = vsObj?.decl ?? ffpVertex?.fvfDecl;
+        if (!vs || !decl) return -1;
         const psObj = shaders.getActivePs();
         const ps = psObj?.compiled ?? null;
         const stream0 = adapter.streamSources[0];
         const stride = strideOverride ?? (stream0.stride > 0 ? stream0.stride : null);
-        const streamStrides = this.effectiveStreamStrides(adapter, vsObj.decl, stride);
+        const streamStrides = this.effectiveStreamStrides(adapter, decl, stride);
         // Single-stream keys stay identical to the pre-multi-stream format.
         const strideKey = streamStrides.length <= 1
             ? String(stride)
@@ -455,7 +459,7 @@ export class D3D8ProgrammableRenderer {
             adapter.renderStates,
             shaders.activeVsHandle,
             shaders.activePsHandle,
-            vsObj.declStride,
+            vsObj?.declStride ?? 0,
             strideKey,
             isStrip ? `${topology}:${indexFormat ?? "uint16"}` : topology,
             forceCullNone,
@@ -472,7 +476,7 @@ export class D3D8ProgrammableRenderer {
             const link = linkProgram({
                 vs,
                 ps,
-                declElements: vsObj.decl,
+                declElements: decl,
                 streamStride: stride,
                 streamStrides,
                 alphaTest: this.getAlphaTest(adapter),
@@ -564,7 +568,7 @@ export class D3D8ProgrammableRenderer {
     ): number {
         const vsObj = shaders.getActiveVs();
         const psObj = shaders.getActivePs();
-        const ffpVertex = vsObj && !vsObj.compiled ? this.resolveFfpVertexStage(adapter, shaders) : null;
+        const ffpVertex = vsObj?.compiled ? null : this.resolveFfpVertexStage(adapter, shaders);
         const vs = vsObj?.compiled ?? ffpVertex?.compiled ?? null;
         const ps = psObj?.compiled ?? null;
         // The linker places the hidden pixel-centre vec4 right after the program's own

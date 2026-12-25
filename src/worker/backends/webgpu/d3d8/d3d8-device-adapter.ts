@@ -852,7 +852,7 @@ export class D3D8DeviceAdapter implements RenderActive, FFPLightingSource, Split
     }
 
     /** Whether a draw runs through the programmable link: a compiled vertex shader, or a
-     *  declaration-only one paired with a pixel shader whose fixed-function vertex stage can
+     *  declaration-only one or an FVF paired with a pixel shader whose fixed-function vertex stage can
      *  be synthesized. Decided from device state alone: it changes the draw's stride rule
      *  and so its answer. */
     private usesProgrammableLink(): boolean {
@@ -860,9 +860,10 @@ export class D3D8DeviceAdapter implements RenderActive, FFPLightingSource, Split
         return this.shaders.isProgrammable() || this.ffpVertexPlan() !== null;
     }
 
-    /** The fixed-function vertex stage a decl-only shader + pixel shader pairing gets, if any. */
+    /** The fixed-function vertex stage a decl-only shader or FVF + pixel shader pairing gets, if any. */
     ffpVertexPlan(): FfpVertexPlan | null {
-        return this.ffpVertexPlanner.resolve(this.renderStates, this.textureStates, this.shaders);
+        return this.ffpVertexPlanner.resolve(
+            this.renderStates, this.textureStates, this.shaders, this.getActiveVertexToken());
     }
 
     isDeclOnly(): boolean {
@@ -2697,8 +2698,8 @@ export class D3D8DeviceAdapter implements RenderActive, FFPLightingSource, Split
      *  stream leaves a register with no source: the draw is refused rather than fed something
      *  arbitrary (D3D9 binds an empty buffer instead). Resolves each stream's buffer into the
      *  draw plan. */
-    private validateExtraStreams(vsObj: D3D8VsObject, firstVertex: number): boolean {
-        const mask = declStreamMask(vsObj.decl);
+    private validateExtraStreams(vsObj: D3D8VsObject | null | undefined, firstVertex: number): boolean {
+        const mask = vsObj ? declStreamMask(vsObj.decl) : 0;
         const extraVb = this.drawPlan.extraVb;
         let missing = 0;
         for (let s = 1; s < MAX_VERTEX_STREAMS; s++) {
@@ -2706,7 +2707,7 @@ export class D3D8DeviceAdapter implements RenderActive, FFPLightingSource, Split
             const src = this.streamSources[s];
             const vb = this.vbData.get(src.vb) ?? null;
             extraVb[s] = vb;
-            const stride = src.stride > 0 ? src.stride : (vsObj.streamStrides[s] ?? 0);
+            const stride = src.stride > 0 ? src.stride : (vsObj?.streamStrides[s] ?? 0);
             if (!vb || stride <= 0 || firstVertex * stride >= vb.size) missing |= 1 << s;
         }
         if (missing === 0) return true;
@@ -2719,10 +2720,11 @@ export class D3D8DeviceAdapter implements RenderActive, FFPLightingSource, Split
      *  origin the executor's vertex-range guard compares against, which owns the rule for a
      *  stream too SHORT for the draw. Null when an upload found no GPU device. */
     private collectExtraStreamBindings(
-        vsObj: D3D8VsObject,
+        vsObj: D3D8VsObject | null | undefined,
         firstVertex: number,
         mem: Uint8Array,
     ): StreamVertexBinding[] | null {
+        if (!vsObj) return [];
         const extraVb = this.drawPlan.extraVb;
         const { bindings, missing } = collectExtraStreamBindings(vsObj.decl, (s) => {
             const vb = extraVb[s];
@@ -3111,7 +3113,7 @@ export class D3D8DeviceAdapter implements RenderActive, FFPLightingSource, Split
                 D3D8DeviceAdapter.geometryWriteLocks.has(vb), this.getMemoryView());
             if (programmableLink) this.checkProgrammableExtraStreams(startVertex, vertexCount);
         }
-        if (programmableLink && !this.validateExtraStreams(this.shaders.getActiveVs()!, startVertex)) {
+        if (programmableLink && !this.validateExtraStreams(this.shaders.getActiveVs(), startVertex)) {
             return D3DERR_INVALIDCALL;
         }
         plan.vb = vb;
@@ -3140,7 +3142,7 @@ export class D3D8DeviceAdapter implements RenderActive, FFPLightingSource, Split
             const gpuBuffer = this.uploadVb(this.streamSources[0].vb, vb.guestPtr, vb.size, mem);
             if (!gpuBuffer) return;
             const extraStreams = this.collectExtraStreamBindings(
-                this.shaders.getActiveVs()!, startVertex, mem,
+                this.shaders.getActiveVs(), startVertex, mem,
             );
             if (extraStreams === null) return;
             const { topology, needsFanExpansion, isLineOrPoint } = resolveD3D8Topology(primitiveType);
@@ -3256,7 +3258,7 @@ export class D3D8DeviceAdapter implements RenderActive, FFPLightingSource, Split
             return D3DERR_INVALIDCALL;
         }
         d3d8Census.upVertexBytes += vertexCount * effectiveStride;
-        if (programmableLink && !this.validateExtraStreams(this.shaders.getActiveVs()!, 0)) return D3DERR_INVALIDCALL;
+        if (programmableLink && !this.validateExtraStreams(this.shaders.getActiveVs(), 0)) return D3DERR_INVALIDCALL;
         plan.activeFvf = activeFvf;
         plan.sourceStride = effectiveStride;
         return D3D_OK;
@@ -3286,7 +3288,7 @@ export class D3D8DeviceAdapter implements RenderActive, FFPLightingSource, Split
             });
             device.queue.writeBuffer(gpuBuffer, 0, mem.buffer, mem.byteOffset + dataPtr, byteSize);
             const extraStreams = this.collectExtraStreamBindings(
-                this.shaders.getActiveVs()!, 0, mem,
+                this.shaders.getActiveVs(), 0, mem,
             );
             if (extraStreams === null) { gpuBuffer.destroy(); return; }
             const { topology, needsFanExpansion } = resolveD3D8Topology(primitiveType);
@@ -3433,7 +3435,7 @@ export class D3D8DeviceAdapter implements RenderActive, FFPLightingSource, Split
             if (programmableLink) this.checkProgrammableExtraStreams(this.baseVertexIndex + minVertexIndex, numVertices);
         }
         if (programmableLink) {
-            if (!this.validateExtraStreams(this.shaders.getActiveVs()!, this.baseVertexIndex)) return D3DERR_INVALIDCALL;
+            if (!this.validateExtraStreams(this.shaders.getActiveVs(), this.baseVertexIndex)) return D3DERR_INVALIDCALL;
             // A fan over an index buffer is expanded from the real index values on the CPU.
             if (primitiveType === D3DPT_TRIANGLEFAN &&
                 !guestIndexRangeReadable(this.getMemoryView(), ib.guestPtr + indexByteOffset, indexCount, indexIsUint32,
@@ -3474,7 +3476,7 @@ export class D3D8DeviceAdapter implements RenderActive, FFPLightingSource, Split
             const ibGpu = this.uploadIb(this.indexIB, ib.guestPtr, ib.size, mem);
             if (!vbGpu || !ibGpu) return;
             const extraStreams = this.collectExtraStreamBindings(
-                this.shaders.getActiveVs()!, this.baseVertexIndex, mem,
+                this.shaders.getActiveVs(), this.baseVertexIndex, mem,
             );
             if (extraStreams === null) return;
             const { topology, needsFanExpansion, isLineOrPoint } = resolveD3D8Topology(primitiveType);
@@ -3635,7 +3637,7 @@ export class D3D8DeviceAdapter implements RenderActive, FFPLightingSource, Split
         }
         d3d8Census.upVertexBytes += vertexRangeCount * effectiveStride;
         if (programmableLink) {
-            if (!this.validateExtraStreams(this.shaders.getActiveVs()!, 0)) return D3DERR_INVALIDCALL;
+            if (!this.validateExtraStreams(this.shaders.getActiveVs(), 0)) return D3DERR_INVALIDCALL;
             if (primitiveType === D3DPT_TRIANGLEFAN &&
                 !guestIndexRangeReadable(this.getMemoryView(), indexPtr, indexCount, indexIsUint32, this.bytes.isGuestMemory)) {
                 return D3DERR_INVALIDCALL;
@@ -3686,7 +3688,7 @@ export class D3D8DeviceAdapter implements RenderActive, FFPLightingSource, Split
             });
             device.queue.writeBuffer(ibGpu, 0, mem.buffer, mem.byteOffset + indexPtr, indexBytes);
             const extraStreams = this.collectExtraStreamBindings(
-                this.shaders.getActiveVs()!, 0, mem,
+                this.shaders.getActiveVs(), 0, mem,
             );
             if (extraStreams === null) { vbGpu.destroy(); ibGpu.destroy(); return; }
             const { topology, needsFanExpansion } = resolveD3D8Topology(primitiveType);

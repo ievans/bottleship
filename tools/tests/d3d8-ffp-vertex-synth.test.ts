@@ -517,8 +517,6 @@ test("D3D8 indexed FVF draws run the bound pixel shader with D3D8 vertex input r
     device.indexIB = 4;
     device.ibData = new Map([[4, { guestPtr: 2048, size: 12, format: 101 }]]);
     device.uploadIb = () => ({});
-    device.submitProgrammablePending = () => {};
-    device.buildFfpDrawContext = () => null;
     delete device.collectExtraStreamBindings; // Exercise the adapter's FVF stream handling.
 
     expect(adapter.drawIndexedPrimitive(4, 0, 4, 0, 2)).toBe(0);
