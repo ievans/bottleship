@@ -422,6 +422,7 @@ export function playSample(ctx: MSSContext, sample: MSSSample): void {
 
     if (!sample.decodedData || sample.decodedData.length === 0) {
         if (sample.fileData && isEncodedFormat(sample.fileFormat)) {
+            releaseRingBuffer(sample.id);
             const volume = mixedVolume127(ctx, sample.volume) / 127.0;
             const pan = (sample.pan - 64) / 63;
             const payloadData = sample.fileData.slice();

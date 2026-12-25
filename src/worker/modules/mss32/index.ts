@@ -6,7 +6,7 @@ import { System } from "../../core/system";
 import { TimerKind } from "../../core/scheduler/types";
 import { TimeService } from "../../runtime/time";
 import { MSSContext, createMSSContext, SMP_DONE, SMP_PLAYING } from "./context";
-import { finishSamplePlayback, getBytesPerSecond, getPlaybackLengthBytes, setSampleStatus, setStreamStatus, writeSamplePosition, writeStreamPosition, startHeartbeat, stopHeartbeat } from "./helpers";
+import { finishSamplePlayback, getBytesPerSecond, getPlaybackLengthBytes, setSampleStatus, setStreamStatus, writeSamplePosition, writeStreamPosition, isEncodedFormat, startHeartbeat, stopHeartbeat } from "./helpers";
 import { updateEmulatorState, playSample, appendDecodedChunk, resetMssRingBuffers, pcmRingDataBytes, pcmRingEnded } from "./playback-engine";
 import { invokeEOSCallback, serviceAudioCallbacks, servePendingEOBCallbacks } from "./callbacks";
 import { pumpVfsStreams, serveIncrementalStreams } from "./stream-engine";
@@ -252,8 +252,8 @@ export class MSS32 implements IModule {
         // Check if it's a stream (a paused one keeps isPlaying; a late position report
         // must not stamp SMP_PLAYING back over the SMP_STOPPED pause published for it)
         const stream = ctx.streamsById.get(id);
-        if (stream?.fileFormat === "mp3" && generation !== stream.playbackGeneration) return;
-        if (stream?.isPlaying && stream.fileFormat === "mp3" && remainingPasses !== undefined &&
+        if (stream && isEncodedFormat(stream.fileFormat) && generation !== stream.playbackGeneration) return;
+        if (stream?.isPlaying && isEncodedFormat(stream.fileFormat) && remainingPasses !== undefined &&
             Number.isSafeInteger(remainingPasses) && remainingPasses >= 0) {
             stream.remainingPasses = remainingPasses;
         }

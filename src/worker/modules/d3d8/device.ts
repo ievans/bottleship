@@ -207,7 +207,7 @@ export function createDeviceExports(): Record<string, ThunkImplementation> {
             default: return D3D_OK;
         }
     };
-    exports['IDirect3DDevice8_GetAvailableTextureMem'] = () => 256 * 1024 * 1024; // 256MB
+    exports['IDirect3DDevice8_GetAvailableTextureMem'] = () => 1024 * 1024 * 1024;
     exports['IDirect3DDevice8_ResourceManagerDiscardBytes'] = (_ctx, _mem, args) => {
         const device = devices.get(args[0]);
         if (!device) return D3DERR_INVALIDCALL;

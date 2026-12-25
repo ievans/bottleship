@@ -379,15 +379,18 @@ export function countWavSampleFrames(info: WavChunkInfo): number {
         return countImaAdpcmFrames(dataChunkSize, blockAlign, channels);
     }
     if (formatTag === 2) {
-        // MS ADPCM: 2 samples in 7-byte mono header, then 2 bits per sample in remainder
-        const header = channels >= 2 ? 14 : 7;
-        const samplesPerBlock = channels >= 2 ? 7 : 3;
-        const extra = Math.max(0, blockAlign - header);
-        const perBlock = samplesPerBlock + extra * 2;
-        return Math.floor(dataChunkSize / blockAlign) * perBlock;
+        const perBlock = countMsAdpcmBlockFrames(blockAlign, channels);
+        if (!perBlock) return 0;
+        return Math.floor(dataChunkSize / blockAlign) * perBlock
+            + countMsAdpcmBlockFrames(dataChunkSize % blockAlign, channels);
     }
     const bytesPerFrame = channels * Math.max(1, (bitsPerSample || 16) >> 3);
     return bytesPerFrame > 0 ? Math.floor(dataChunkSize / bytesPerFrame) : 0;
+}
+
+function countMsAdpcmBlockFrames(blockBytes: number, channels: number): number {
+    if ((channels !== 1 && channels !== 2) || blockBytes < 7 * channels) return 0;
+    return Math.floor(((blockBytes - 7 * channels) * 2) / channels) + 2;
 }
 
 function countImaAdpcmFrames(dataLen: number, blockAlign: number, channels: number): number {
