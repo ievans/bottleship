@@ -29,8 +29,9 @@ type Rect = [number, number, number, number];
 /** Mean colour of a fixed rectangle (fractions of the frame) that identifies a screen. */
 const SCREENS: Record<"profile" | "briefing" | "servers" | "hud", { rect: Rect; rgb: number[] }> = {
     profile: { rect: [0.695, 0.624, 0.75, 0.648], rgb: [95, 100, 70] },
-    briefing: { rect: [0.435, 0.72, 0.548, 0.742], rgb: [80, 86, 64] },
-    servers: { rect: [0.86, 0.903, 0.96, 0.927], rgb: [74, 80, 57] },
+    // Table headers, not buttons: a button changes colour under the cursor.
+    briefing: { rect: [0.4, 0.352, 0.6, 0.37], rgb: [132, 125, 76] },
+    servers: { rect: [0.098, 0.256, 0.255, 0.282], rgb: [132, 125, 76] },
     hud: { rect: [0.04, 0.01, 0.115, 0.04], rgb: [69, 68, 60] },
 };
 
@@ -111,6 +112,20 @@ async function openMultiplay(p: Player): Promise<void> {
     throw Error(`${p.role}: the Multiplay menu never opened; see ${output}`);
 }
 
+/** Click a button that leaves `name`, retrying while the screen is still up (a dropped click). */
+async function clickAway(p: Player, button: readonly [number, number], name: keyof typeof SCREENS): Promise<void> {
+    const { rect, rgb } = SCREENS[name];
+    for (let attempt = 0; attempt < 6; attempt++) {
+        await steps(p, [{ cmd: "tickFrames", args: [20] }]);
+        await click(p, button);
+        await steps(p, [{ cmd: "tickFrames", args: [20] }]);
+        const colour = await meanColour(p, await frame(p), rect);
+        if (!colour.every((v, i) => Math.abs(v - rgb[i]) < 12)) return;
+    }
+    await save(p, "timeout-leave-" + name);
+    throw Error(`${p.role} never left the ${name} screen; see ${output}`);
+}
+
 const timings: Record<string, number> = {};
 async function timed(name: string, work: () => Promise<unknown>): Promise<void> {
     const start = Date.now();
@@ -166,12 +181,12 @@ try {
         await waitScreen(joiner, "servers");
     });
     await timed("joiner loads the level", async () => {
-        await click(joiner, AT.join);
+        await clickAway(joiner, AT.join, "servers");
         await waitScreen(joiner, "briefing", 900);
     });
     await timed("both spawn", async () => {
         for (const [p, spawn] of [[host, AT.alliedSpawn], [joiner, AT.axisSpawn]] as const) {
-            await click(p, AT.ready);
+            await clickAway(p, AT.ready, "briefing");
             await steps(p, [{ cmd: "tickFrames", args: [20] }]);
             await click(p, spawn);
             await click(p, AT.done);
