@@ -35,7 +35,7 @@ import {
     LCTRL_GAIN, LCTRL_DISTANCE_MODEL, LCTRL_SPEED_OF_SOUND, LCTRL_FLAGS,
     LFLAG_LEFT_HANDED, LISTENER_SLOTS,
     i32ToFloat,
-    CAPTURE_CTRL_CAPTURING, CAPTURE_CTRL_WRITTEN, CAPTURE_CTRL_CAPACITY, CAPTURE_CTRL_SLOTS,
+    CAPTURE_CTRL_CAPTURING, CAPTURE_CTRL_WRITTEN, CAPTURE_CTRL_CAPACITY, CAPTURE_CTRL_SAMPLE_RATE, CAPTURE_CTRL_SLOTS,
     CAPTURE_CHANNELS,
 } from "./audio-ring-buffer";
 import { spatialize, makeSpatialResult, type SpatialParams } from "./spatializer";
@@ -84,7 +84,7 @@ const LIMIT_K = 1 - LIMIT_T;
 // audio-engine.ts verifies the echo and logs loudly on a mismatch or timeout,
 // because a cache hit that silently skips this whole file is worse than a version
 // bump you forgot: the failure otherwise looks identical to "nothing is wrong".
-const WORKLET_MODULE_VERSION = 14;
+const WORKLET_MODULE_VERSION = 15;
 
 // Discontinuity detector threshold: |s[n]−s[n−1]| above this between adjacent
 // output samples counts as a click/splice candidate.
@@ -1125,6 +1125,8 @@ class BottleShipMasterProcessor extends AudioWorkletProcessor {
       if (msg?.type === "register_capture") {
         this.captureCtrl = new Int32Array(msg.sab, 0, CAPTURE_CTRL_SLOTS);
         this.captureData = new Float32Array(msg.sab, CAPTURE_CTRL_SLOTS * 4);
+        // The context runs at the output device's rate, which the worker cannot see.
+        Atomics.store(this.captureCtrl, CAPTURE_CTRL_SAMPLE_RATE, sampleRate);
         this.port.postMessage({ type: "capture_registered" });
       }
     };
