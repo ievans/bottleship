@@ -805,6 +805,16 @@ export class SmackW32 implements IModule {
                 `SmackOpen(arg0=0x${arg0.toString(16)}, flags=0x${flags.toString(16)}, extraBufs=${args[2]}) ` +
                 `FROM_HANDLE=${!!(flags & SMACK_FROM_HANDLE)}`);
 
+            // Real SmackOpen answers NULL for a file it cannot open, skipped video or not;
+            // a handle there makes the game believe the clip played.
+            if (!(flags & SMACK_FROM_HANDLE) && arg0) {
+                const name = this.readCString(mem, arg0);
+                if (name && System.getInstance().fileSystem.getFileSize(name) <= 0) {
+                    Logger.log(LogCategory.SYSTEM, `SmackOpen("${name}"): file not found`);
+                    return 0;
+                }
+            }
+
             // skipVideo: return fakeHandle to skip video playback entirely
             if (EmulatorConfig.getInstance().skipVideo) {
                 Logger.verbose(LogCategory.SYSTEM, `SmackOpen: skipped (skipVideo=true)`);
@@ -938,9 +948,8 @@ export class SmackW32 implements IModule {
             try {
                 const bytes = await this.readVfsFile(rawName);
                 if (!bytes) {
-                    Logger.warn(LogCategory.SYSTEM,
-                        `SmackOpen("${rawName}"): file not found, using fake handle`);
-                    return this.fakeHandle;
+                    Logger.warn(LogCategory.SYSTEM, `SmackOpen("${rawName}"): unreadable`);
+                    return 0;
                 }
 
                 const engineHandle = await videoEngine.open(bytes);

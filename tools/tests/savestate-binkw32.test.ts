@@ -63,7 +63,7 @@ describe("binkw32 participant", () => {
         const undo = b.registerSavestate();
         try {
             expect(savestateParticipants.coveredModules().has("binkw32")).toBe(true);
-            expect(savestateParticipants.schemas().binkw32).toEqual({ version: 1, schemaHash: "ea368355caf4b14b" });
+            expect(savestateParticipants.schemas().binkw32).toEqual({ version: 2, schemaHash: "ed6f1b6883f77822" });
             (b.sessions as Map<number, unknown>).set(0x7000, {});
             expect(() => savestateParticipants.all().find(p => p.id === "binkw32")!.capture({} as never)).toThrow(CaptureRefusal);
         } finally {

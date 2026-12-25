@@ -476,7 +476,7 @@ interface BinkBufferSession {
 export const BINKW32_FIELDS = {
     name: 'transient', exports: 'host', process: 'host', sessions: 'transient', lastSurfaceBpp: 'save', layout: 'derive',
     buildResolution: 'derive', binkBuffers: 'transient', ddPrimary: 'save', pendingIoSize: 'save', pendingIoOpen: 'save',
-    apiCallLog: 'transient',
+    apiCallLog: 'transient', errorPtr: 'derive',
 } as const satisfies Record<string, FieldPolicy>;
 
 export interface BinkW32State {
@@ -512,6 +512,8 @@ export class BinkW32 implements IModule {
     private binkBuffers = new Map<number, BinkBufferSession>();
     /** IDirectDrawSurface BinkBufferSetDDPrimary named: where BinkBufferBlit draws. */
     private ddPrimary = 0;
+    /** Bink's static error string, allocated on first BinkGetError. */
+    private errorPtr = 0;
 
     /**
      * Global IO buffer size hint set by BinkSetIOSize(iosize) before BinkOpen.
@@ -1366,6 +1368,7 @@ export class BinkW32 implements IModule {
         this.sessions.clear();
         this.binkBuffers.clear();
         this.apiCallLog.clear();
+        this.errorPtr = 0;
         this.layout = BINK_LAYOUT_DEFAULT;
         this.buildResolution = null;
         this.lastSurfaceBpp = s.lastSurfaceBpp;
@@ -1376,7 +1379,8 @@ export class BinkW32 implements IModule {
 
     registerSavestate(): () => void {
         return savestateParticipants.add({
-            id: 'binkw32', version: 1, order: 73, covers: ['binkw32'], schema: BINKW32_SCHEMA as unknown as SaveValue,
+            id: 'binkw32', version: 2, order: 73, covers: ['binkw32'], schema: BINKW32_SCHEMA as unknown as SaveValue,
+            migrations: { 1: { schemaHash: 'ea368355caf4b14b', migrate: saved => saved } },
             capture: () => {
                 try {
                     return this.captureSavestate() as unknown as SaveValue;
@@ -2386,13 +2390,23 @@ export class BinkW32 implements IModule {
             this.lastSurfaceBpp = 4;
             return 0;
         };
-        this.exports["_BinkGetError@0"]      = (_ctx, _mem, _args) => { console.log(`[BINK] BinkGetError() → null`); return 0; };
+        // Returns a char*, never NULL: callers strlen() it to ask whether anything went wrong.
+        this.exports["_BinkGetError@0"] = (_ctx, _mem, _args) => {
+            if (!this.errorPtr) {
+                const ptr = this.process.memory.alloc(256, "THUNK_DATA", "rw");
+                if (ptr && this.writeBytesChecked(ptr, new Uint8Array(256))) this.errorPtr = ptr;
+            }
+            return this.errorPtr;
+        };
+        // BinkService pumps native Bink's background I/O; our engine needs no pumping.
+        this.exports["_BinkService@4"]       = (_ctx, _mem, _args) => 0;
         this.exports["_BinkLogoAddress@0"]   = (_ctx, _mem, _args) => 0;
     }
 
     reset(): void {
         // Engines already closed by System.reset → videoEngine.closeAll().
         this.sessions.clear();
+        this.errorPtr = 0;
         this.binkBuffers.clear();
         this.ddPrimary = 0;
         this.apiCallLog.clear();
