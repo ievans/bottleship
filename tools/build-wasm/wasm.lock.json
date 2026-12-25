@@ -2,6 +2,7 @@
   "toolchain": {
     "clang": "18.1.8",
     "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+    "rustc-wwt": "rustc 1.99.0 (b940084d7 2026-09-28)",
     "wasm-bindgen": "wasm-bindgen 0.2.123"
   },
   "recipes": {
@@ -33,8 +34,8 @@
       "bytes": 2929300
     },
     "public/video-decoder.wasm": {
-      "sha256": "52a80088679e4dc42b0a5a164da9eca86003763312152d1224a31a179c0d9b74",
-      "bytes": 3143031
+      "sha256": "2c441e913369d7cc5b3c75b7225533ec33eb83fc7665d6f4034c8ae666832dad",
+      "bytes": 3143020
     },
     "public/webgl2-shaders.wasm": {
       "sha256": "54d2406663e18f14d275e3fbde4f2ce4512f0f112d8202de5ea1aaf448ae7b20",
@@ -47,6 +48,18 @@
     "public/wwt-hypercall.wasm": {
       "sha256": "88af68d74a0197b087c29c52514a0827a7123dcda3998002467a51af29f3c792",
       "bytes": 35671
+    },
+    "public/wwt-provider/wwt_abi11.wasm": {
+      "sha256": "3066d87815fba8f9bab3a6149a8e9660402ab91fe1069af439114903f6152746",
+      "bytes": 2958838
+    },
+    "public/wwt-provider/wwt_abi11_threads.wasm": {
+      "sha256": "88002e072454c53dede2cfa33e24064dd0ca0197f7a0ac890c21a2dc15358369",
+      "bytes": 3273646
+    },
+    "public/wwt-provider/wwt_wasm.wasm": {
+      "sha256": "e11e1d881207b1205aae4a3b7ccc29d2944b4383c67d7d3e72fff243c3f9cf2d",
+      "bytes": 2354702
     },
     "tools/build-unpack-buffered/pkg-node/unpack_buffered.d.ts": {
       "sha256": "a448dc9baa3d8a09419f037a602e74766e1d700c688b0353582ee46b000f3182",
