@@ -40,6 +40,9 @@ jobs:
           # vendor/v86 is what build.ts's v86 target actually compiles.
           submodules: true
           persist-credentials: false
+          # wwt-provider exports a WebWindows revision from another branch of the submodule;
+          # the default depth of 1 does not fetch it.
+          fetch-depth: 0
 
       # build.ts is run directly (no node_modules import outside node builtins + its own
       # sibling file) — just the bun binary on PATH, no `bun install` needed here.

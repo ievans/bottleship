@@ -37,11 +37,15 @@ jobs:
           path: first/bottleship
           submodules: true
           persist-credentials: false
+          # wwt-provider exports a WebWindows revision from another branch of the submodule;
+          # the default depth of 1 does not fetch it.
+          fetch-depth: 0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: second/checkout/bottleship
           submodules: true
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
