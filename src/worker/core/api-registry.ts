@@ -1,14 +1,19 @@
 import { ModuleDescriptor, UnimplementedReturn, calculateStackCleanup } from "../api/types";
 import { setupapiModule } from "../api/setupapi.api";
+import { cfgmgr32Module } from "../api/cfgmgr32.api";
+import { mprModule } from "../api/mpr.api";
 import { hidModule } from "../api/hid.api";
 import { combaseModule } from "../api/combase.api";
 import { shcoreModule } from "../api/shcore.api";
 import { kernelbaseModule } from "../api/kernelbase.api";
 import { lgvidModule } from "../api/lgvid.api";
+import { avicap32Module } from '../api/avicap32.api';
 import { oledlgModule } from "../api/oledlg.api";
-import { avicap32Module } from "../api/avicap32.api";
 import { urlmonModule } from "../api/urlmon.api";
 import { d3d11Module } from "../api/d3d11.api";
+import { dnsapiModule } from "../api/dnsapi.api";
+import { winhttpModule } from "../api/winhttp.api";
+import { mscoreeModule } from "../api/mscoree.api";
 import { msiModule } from "../api/msi.api";
 import { xinput1_3Module } from "../api/xinput1_3.api";
 import { msvcp140Module } from "../api/msvcp140.api";
@@ -19,6 +24,7 @@ import { d3dim700Module } from "../api/d3dim700.api";
 import { twitchsdkModule } from "../api/twitchsdk_32_release.api";
 import { vc110CppExtras } from "../api/msvcp110.api";
 import { vc110Extras } from "../api/msvcr110.api";
+import { d3dxofModule } from "../api/d3dxof.api";
 import { kernel32VistaSupplement } from "../api/kernel32-vista-supplement";
 import { REFERENCE_ARG_COUNTS } from "../reference-argcounts.generated";
 import { Logger, LogCategory } from "./logger";
@@ -94,6 +100,8 @@ export class APIRegistry {
         // Static imports for modules added after the last Vite glob scan (import.meta.glob
         // is fixed at compile time — new *.api.ts files are invisible until rebuild).
         this.registerModule(setupapiModule);
+        this.registerModule(cfgmgr32Module);
+        this.registerModule(mprModule);
         this.registerModule(hidModule);
         this.registerModule(combaseModule);
         this.registerModule(shcoreModule);
@@ -103,6 +111,9 @@ export class APIRegistry {
         this.registerModule(avicap32Module);
         this.registerModule(urlmonModule);
         this.registerModule(d3d11Module);
+        this.registerModule(dnsapiModule);
+        this.registerModule(winhttpModule);
+        this.registerModule(mscoreeModule);
         this.registerModule(msiModule);
         this.registerModule(xinput1_3Module);
         this.registerModule(msvcp140Module);
@@ -111,6 +122,7 @@ export class APIRegistry {
         this.registerModule(dpnlobbyModule);
         this.registerModule(d3dim700Module);
         this.registerModule(twitchsdkModule);
+        this.registerModule(d3dxofModule);
 
         try {
             const apiModules = import.meta.glob('../api/*.api.ts', { eager: true });

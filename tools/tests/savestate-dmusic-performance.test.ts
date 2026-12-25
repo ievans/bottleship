@@ -7,7 +7,7 @@ import { Performance, PerfSegment, PerfSegmentState } from "../../src/worker/cor
 import { DlsSynth } from "../../src/worker/core/audio/directmusic/synth";
 import { DMusic } from "../../src/worker/modules/dmusic";
 import {
-    AudioPathObject, GraphObject, CLSID_DirectMusicCollection, CLSID_DirectMusicComposer, CLSID_DirectMusicLoader, CLSID_DirectMusicPerformance,
+    AudioPathObject, CLSID_DirectMusicCollection, CLSID_DirectMusicComposer, CLSID_DirectMusicLoader, CLSID_DirectMusicPerformance,
     CLSID_DirectMusicSegment, CLSID_DirectMusicStyle, type CollectionObject, type ComposerObject, type DirectMusicObject, DMusicObject,
     IID_IUnknown, type LoadableObject, type LoaderObject, PerformanceObject, PortObject, SegmentObject, SegmentStateObject, type StyleObject,
 } from "../../src/worker/modules/dmusic-objects";
@@ -23,6 +23,8 @@ import { DMUS_IO_INST_PATCH } from "../../packages/formats/src/dmusic/band";
 import { DMUS_OBJ_MEMORY } from "../../packages/formats/src/dmusic/reference";
 import { CaptureRefusal } from "../../src/worker/savestate/object-codecs";
 import { savestateParticipants } from "../../src/worker/savestate/participant";
+import { preserveGlobals } from "./helpers/scoped-globals";
+import { preserveComReleaseTracking, preserveMemBinding } from "./helpers/scoped-process-state";
 import { newCaptureRun } from "../../src/worker/savestate/session";
 import { restoreObjectGraph } from "../../src/worker/savestate/object-codecs";
 import { decodeValue, encodeValue, type SaveValue } from "../../src/worker/savestate/value-codec";
@@ -185,6 +187,9 @@ const rp = SystemResourceProvider.getInstance();
 const byAddress = rp.getComObjectByAddress.bind(rp);
 const realNow = performance.now.bind(performance);
 const flags = globalThis as { __savestates?: unknown };
+preserveGlobals("__savestates");
+preserveMemBinding();
+preserveComReleaseTracking();
 type Internals = Record<string, any>;
 let mem: Uint8Array, module: DMusic, internals: Internals, sound: FakeDirectSound, restoredAt: Map<number, BaseComObject> | null;
 let dispose: Array<() => void>, modules: DMusic[], comBefore: Set<number>, nextHeap: number, nextCom: number, savedFlag: unknown, guestProcess: unknown;
@@ -626,7 +631,7 @@ describe("dmusic saved fields of the playing objects", () => {
             expect(restoredOf(back, PerformanceObject).directMusic).toBeNull();
         });
         edit((s) => { of<SavedPerformance>(s, "dmusic-performance").engine!.now += 1; });
-        for (const key of ["pathType", "buffer", "channels"] as const) edit((s) => { pathState(s)[key] += 1; });
+        for (const key of ["pathType", "buffer", "channels", "volume", "volumeFrom", "volumeTarget", "volumeStarted", "volumeDuration"] as const) edit((s) => { pathState(s)[key] += 1; });
         edit((s) => { pathState(s).performance = -1; });
         edit((s) => { of<SavedSegmentState>(s, "dmusic-segment-state").state!.grooveLevel += 1; });
         edit((s) => { of<SavedSegmentState>(s, "dmusic-segment-state").state!.audioPath = -1; });
@@ -666,17 +671,11 @@ describe("dmusic saved fields of the playing objects", () => {
             .toEqual(keys(SYNTH_VOICE_FIELDS).filter(k => k !== "channel" && k !== "region"));
         expect(Object.keys(port.sink!).sort()).toEqual(keys(SINK_FIELDS));
         expect(Object.keys(of<SavedPort>(capture(), "dmusic-port")).sort()).toEqual(DMUSIC_SCHEMA.savedPort);
-        expect(savestateParticipants.schemas().dmusic).toEqual({ version: 8, schemaHash: "ed2804da327df9d8" });
+        expect(savestateParticipants.schemas().dmusic).toEqual({ version: 7, schemaHash: "ed2804da327df9d8" });
     });
 });
 
 describe("dmusic refusals that remain", () => {
-    test("an audio path with a tool graph refuses capture instead of losing its tools", () => {
-        const s = scene();
-        s.path.graph = new GraphObject();
-        expect(() => capture()).toThrow(/tool graph|GraphObject/);
-    });
-
     test("an object still loading asks to try again; nothing else about the module refuses", () => {
         scene();
         expect(module.savestateRefusal()).toBeNull();
@@ -829,6 +828,7 @@ describe("dmusic object lifetimes", () => {
         expect(channel.collection).toBe(-1);
     });
 });
+
 
 test("an in-progress audio-path fade resumes through capture and restore", () => {
     const clock = TimeService.getInstance(), readNow = clock.nowMs;

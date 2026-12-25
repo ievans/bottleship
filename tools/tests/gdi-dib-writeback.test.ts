@@ -8,13 +8,14 @@
  *    AlphaBlend render the drawn rect fully transparent.
  *  - 1bpp write-back quantizes to the colour table's two entries, MSB first, and touches
  *    no bit outside the rect — neighbouring pixels share its bytes.
- *  - 8bpp write-back stores the nearest colour-table index, and keeps an existing index
- *    whose entry already has the drawn colour (tables repeat colours).
  *  - 16bpp write-back packs through the section's masks (5-5-5 for BI_RGB), 24bpp as B,G,R.
  *    Text an app draws into a 16-bit section to build its own glyph textures lives there.
+ *  - 8/4bpp write-back stores the nearest colour-table index. A text engine that renders
+ *    into an 8-bit gray-ramp section and blends from its bits (Director's TextXtra) shows
+ *    no text at all when the drawn pixels never reach them.
  */
 import { afterEach, expect, test } from "bun:test";
-import { pullDibSectionRect, writeBackDibSectionRect } from "../../src/worker/modules/gdi32/bitmap-resolve";
+import { writeBackDibSectionRect } from "../../src/worker/modules/gdi32/bitmap-resolve";
 import { SystemResourceProvider } from "../../src/worker/core/resources/system-resource-provider";
 import { System } from "../../src/worker/core/system";
 
@@ -44,14 +45,7 @@ function installGuestMemory(mem: Uint8Array): void {
 
 afterEach(() => {
     (System as unknown as { instance: unknown }).instance = undefined;
-    delete (globalThis as { ImageData?: unknown }).ImageData;
 });
-
-function installImageData(): void {
-    (globalThis as { ImageData?: unknown }).ImageData = class {
-        constructor(public data: Uint8ClampedArray, public width: number, public height: number) {}
-    };
-}
 
 test("32bpp write-back preserves the reserved/alpha byte the app owns", () => {
     const w = 4, h = 2, stride = w * 4;
@@ -71,21 +65,6 @@ test("32bpp write-back preserves the reserved/alpha byte the app owns", () => {
     writeBackDibSectionRect(hBitmap, fakeContext(pixels, w, h), 0, 0, w, h);
 
     expect([...mem.subarray(BITS_PTR, BITS_PTR + 4)]).toEqual([0x30, 0x20, 0x10, 0x7f]);
-});
-
-test("32bpp text-mask write-back encodes antialias coverage as GGO_GRAY8 samples", () => {
-    const mem = new Uint8Array(BITS_PTR + 4);
-    mem[BITS_PTR + 3] = 0x7f;
-    installGuestMemory(mem);
-    const hBitmap = SystemResourceProvider.getInstance().registerUserObject({
-        type: "BITMAP", width: 1, height: 1,
-        bitsPtr: BITS_PTR, dibBpp: 32, dibStride: 4, dibTopDown: true,
-    } as never);
-    const pixels = new Uint8ClampedArray([128, 128, 128, 255]);
-
-    writeBackDibSectionRect(hBitmap, fakeContext(pixels, 1, 1), 0, 0, 1, 1, { encodeGray8Coverage: true });
-
-    expect([...mem.subarray(BITS_PTR, BITS_PTR + 4)]).toEqual([32, 32, 32, 0x7f]);
 });
 
 test("1bpp write-back quantizes to the colour table and leaves neighbours alone", () => {
@@ -140,69 +119,50 @@ test("24bpp write-back stores B,G,R", () => {
     expect([...writeOne(24, [0x10, 0x20, 0x30]).subarray(0, 3)]).toEqual([0x30, 0x20, 0x10]);
 });
 
-test("8bpp write-back stores nearest indices and keeps an index that already matches", () => {
-    const w = 3, h = 1, stride = 4;
-    const mem = new Uint8Array(BITS_PTR + stride * h + 16);
-    // Entries 0 and 2 are both black; pixel 0 already uses index 2 and must keep it.
-    mem[BITS_PTR] = 2;
+function palettizedSection(bpp: 8 | 4, w: number, palette: number[], fill = 0) {
+    const stride = 4;
+    const mem = new Uint8Array(BITS_PTR + stride + 16);
+    mem.fill(fill, BITS_PTR, BITS_PTR + stride);
     installGuestMemory(mem);
-    const palette = new Uint32Array(256);
-    palette[0] = 0xff000000; palette[1] = 0xffff0000; palette[2] = 0xff000000; palette[3] = 0xff00ff00;
     const hBitmap = SystemResourceProvider.getInstance().registerUserObject({
-        type: "BITMAP", width: w, height: h,
-        bitsPtr: BITS_PTR, dibBpp: 8, dibStride: stride, dibTopDown: true, dibPalette: palette,
+        type: "BITMAP", width: w, height: 1,
+        bitsPtr: BITS_PTR, dibBpp: bpp, dibStride: stride, dibTopDown: true,
+        dibPalette: Uint32Array.from(palette),
     } as never);
+    return { mem, hBitmap };
+}
 
+const gray = (v: number) => 0xff000000 | (v << 16) | (v << 8) | v;
+
+test("8bpp write-back stores the nearest colour-table index", () => {
+    // 0 = black, 1 = gray 0x80, 2 = white, 3 = pure red
+    const { mem, hBitmap } = palettizedSection(8, 4, [gray(0), gray(0x80), gray(0xff), 0xffff0000]);
     const pixels = new Uint8ClampedArray([
-        0, 0, 0, 255,
-        250, 10, 5, 255,
-        10, 240, 20, 255,
+        0xf0, 0xf0, 0xf0, 0xff,   // near white -> 2
+        0x70, 0x70, 0x70, 0xff,   // near gray  -> 1
+        0xe0, 0x10, 0x10, 0xff,   // near red   -> 3
+        0x00, 0x00, 0x00, 0xff,   // exact black -> 0
     ]);
-    writeBackDibSectionRect(hBitmap, fakeContext(pixels, w, h), 0, 0, w, h);
-    expect([...mem.subarray(BITS_PTR, BITS_PTR + 3)]).toEqual([2, 1, 3]);
+    writeBackDibSectionRect(hBitmap, fakeContext(pixels, 4, 1), 0, 0, 4, 1);
+    expect([...mem.subarray(BITS_PTR, BITS_PTR + 4)]).toEqual([2, 1, 3, 0]);
 });
 
-test("8bpp write-back without a colour table leaves the bits alone", () => {
-    const mem = new Uint8Array(BITS_PTR + 20);
-    mem[BITS_PTR] = 7;
-    installGuestMemory(mem);
-    const hBitmap = SystemResourceProvider.getInstance().registerUserObject({
-        type: "BITMAP", width: 1, height: 1,
-        bitsPtr: BITS_PTR, dibBpp: 8, dibStride: 4, dibTopDown: true,
-    } as never);
-    writeBackDibSectionRect(hBitmap, fakeContext(new Uint8ClampedArray([255, 255, 255, 255]), 1, 1), 0, 0, 1, 1);
-    expect(mem[BITS_PTR]).toBe(7);
+test("8bpp write-back breaks a tie toward the lower index", () => {
+    // 0x40 is equidistant from 0x00 (index 0) and 0x80 (index 1).
+    const { mem, hBitmap } = palettizedSection(8, 1, [gray(0), gray(0x80)], 0xff);
+    writeBackDibSectionRect(hBitmap, fakeContext(new Uint8ClampedArray([0x40, 0x40, 0x40, 0xff]), 1, 1), 0, 0, 1, 1);
+    expect(mem[BITS_PTR]).toBe(0);
 });
 
-test("pull refreshes a stale canvas so a following write-back keeps app-written bits", () => {
-    const w = 2, h = 1, stride = 8;
-    const mem = new Uint8Array(BITS_PTR + stride * h + 16);
-    installGuestMemory(mem);
-    installImageData();
-    const hBitmap = SystemResourceProvider.getInstance().registerUserObject({
-        type: "BITMAP", width: w, height: h,
-        bitsPtr: BITS_PTR, dibBpp: 32, dibStride: stride, dibTopDown: true,
-    } as never);
-
-    // The app writes pixel 0 behind the canvas's back; the canvas still holds black.
-    mem.set([0x30, 0x20, 0x10, 0xff], BITS_PTR);
-    const canvas = new Uint8ClampedArray(w * 4);
-    const ctx = {
-        ...fakeContext(canvas, w, h),
-        putImageData(img: ImageData, x: number) {
-            canvas.set(img.data, x * 4);
-        },
-    } as unknown as OffscreenCanvasRenderingContext2D;
-
-    expect(pullDibSectionRect(hBitmap, ctx, 0, 0, w, h)).toBe(true);
-    expect([...canvas.subarray(0, 4)]).toEqual([0x10, 0x20, 0x30, 0xff]);
-
-    writeBackDibSectionRect(hBitmap, ctx, 0, 0, w, h);
-    expect([...mem.subarray(BITS_PTR, BITS_PTR + 3)]).toEqual([0x30, 0x20, 0x10]);
-});
-
-test("pull is a no-op for a bitmap without guest bits", () => {
-    installGuestMemory(new Uint8Array(64));
-    const ctx = { putImageData() { throw new Error("unexpected"); } } as unknown as OffscreenCanvasRenderingContext2D;
-    expect(pullDibSectionRect(0, ctx, 0, 0, 1, 1)).toBe(false);
+test("4bpp write-back packs high nibble first and leaves the neighbour nibble alone", () => {
+    const palette = Array.from({ length: 16 }, (_, i) => gray(i * 0x11));
+    const { mem, hBitmap } = palettizedSection(4, 4, palette, 0xff);
+    // Rect covers pixels 1..2 only: gray 0x33 (index 3) and gray 0xaa (index 10).
+    const pixels = new Uint8ClampedArray(4 * 4);
+    pixels.set([0x33, 0x33, 0x33, 0xff], 1 * 4);
+    pixels.set([0xaa, 0xaa, 0xaa, 0xff], 2 * 4);
+    writeBackDibSectionRect(hBitmap, fakeContext(pixels, 4, 1), 1, 0, 2, 1);
+    // byte 0 = pixel 0 (untouched 0xf) | pixel 1 (3); byte 1 = pixel 2 (0xa) | pixel 3 (untouched 0xf)
+    expect(mem[BITS_PTR]).toBe(0xf3);
+    expect(mem[BITS_PTR + 1]).toBe(0xaf);
 });

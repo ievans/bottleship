@@ -1,3 +1,5 @@
+import { parseSmfSong } from "../../core/audio/smf-events";
+import { renderMidiWave } from "./midi-wave";
 /**
  * Quartz (DirectShow) Module — minimal FilterGraph for AVI cutscene playback.
  *
@@ -18,8 +20,7 @@ import { SystemResourceProvider } from "../../core/resources/system-resource-pro
 import { System } from "../../core/system";
 import { EmulatorConfig } from "../../core/emulator-config-manager";
 import { videoEngine } from "../../../video/video-engine";
-import { BufferSource } from "@bottleship/formats/unpack/source";
-import { probeAudio, type AudioContainer } from "@bottleship/formats/audio";
+import { describeEncodedAudio, type EncodedAudioInfo } from "../../core/audio/encoded-audio-session";
 import { FilterGraphObject } from "./com-objects";
 import {
     IID_IGraphBuilder,
@@ -53,19 +54,6 @@ import {
     VFW_E_WRONG_STATE,
 } from "./constants";
 
-type DetectedAudio = {
-    mimeType: string;
-    sampleRate: number;
-    duration: number;
-};
-
-const MIME_BY_CONTAINER: Record<AudioContainer, string> = {
-    wav: "audio/wav",
-    mp3: "audio/mpeg",
-    ogg: "audio/ogg",
-    flac: "audio/flac",
-};
-
 /**
  * What RenderFile hands to the audio path, or null to let the video path try. Null is
  * the only route to markCompleted() on undecodable bytes, so an answer here must be one
@@ -73,15 +61,9 @@ const MIME_BY_CONTAINER: Record<AudioContainer, string> = {
  * whose header we cannot read at all has no rate to fall back on — claiming 44100 for
  * either leaves a game waiting on EC_COMPLETE forever.
  */
-export function detectRenderFileAudio(fileBytes: Uint8Array, path: string): DetectedAudio | null {
-    const probe = probeAudio(new BufferSource(fileBytes));
-    if (probe && (probe.format !== "wav" || probe.sampleRate > 0)) {
-        return {
-            mimeType: MIME_BY_CONTAINER[probe.format],
-            sampleRate: probe.sampleRate,
-            duration: probe.durationMs / 1000,
-        };
-    }
+export function detectRenderFileAudio(fileBytes: Uint8Array, path: string): EncodedAudioInfo | null {
+    const audio = describeEncodedAudio(fileBytes);
+    if (audio) return audio;
 
     // Header unreadable: the extension still names the decoder to hand it to, and
     // DirectShow answers "duration unknown" (0) rather than refusing to build a graph.
@@ -192,10 +174,10 @@ export class Quartz implements IModule {
 
     private isAudioPath(path: string): boolean {
         const ext = path.split("?")[0].split(".").pop()?.toLowerCase();
-        return ext === "mp3" || ext === "ogg" || ext === "wav";
+        return ext === "mp3" || ext === "ogg" || ext === "wav" || ext === "mid" || ext === "midi" || ext === "rmi";
     }
 
-    private detectAudio(fileBytes: Uint8Array, path: string): DetectedAudio | null {
+    private detectAudio(fileBytes: Uint8Array, path: string): EncodedAudioInfo | null {
         return detectRenderFileAudio(fileBytes, path);
     }
 
@@ -229,7 +211,7 @@ export class Quartz implements IModule {
 
             const filePath = this.readWideString(mem, lpwstrFile);
             Logger.log(LogCategory.COM, `[Quartz] IGraphBuilder::RenderFile("${filePath}")`);
-            fg.resetForRender();
+            const version = fg.resetForRender();
 
             if (filePath && EmulatorConfig.getInstance().skipVideo && !this.isAudioPath(filePath)) {
                 Logger.log(LogCategory.COM, `[Quartz] RenderFile: skipVideo=true, completing "${filePath}"`);
@@ -252,9 +234,20 @@ export class Quartz implements IModule {
 
             // Read file from VFS
             const fileBytes = await this.readVfsFile(vfsPath);
+            if (!fg.stillRendering(version)) return E_FAIL;
             if (!fileBytes) {
                 Logger.warn(LogCategory.COM, `[Quartz] RenderFile: could not read "${vfsPath}" — skipping video`);
                 fg.markCompleted();
+                return S_OK;
+            }
+
+            const midi = parseSmfSong(fileBytes);
+            if (midi) {
+                const wave = await renderMidiWave(midi, { cancelled: () => !fg.stillRendering(version) });
+                if (!wave || !fg.stillRendering(version) || this.getFilterGraph(mem, thisPtr) !== fg) return E_FAIL;
+                fg.prepareAudio(wave.bytes, "audio/wav", wave.sampleRate, midi.lengthMs / 1000);
+                fg.midiSource = fileBytes;
+                Logger.log(LogCategory.COM, `[Quartz] RenderFile: prepared MIDI "${vfsPath}" (${midi.events.length} events, ${midi.lengthMs} ms)`);
                 return S_OK;
             }
 
@@ -271,6 +264,10 @@ export class Quartz implements IModule {
             try {
                 await videoEngine.ensureLoaded();
                 const handle = await videoEngine.open(fileBytes);
+                if (!fg.stillRendering(version)) {
+                    videoEngine.close(handle);
+                    return E_FAIL;
+                }
                 const info = videoEngine.getInfo(handle);
                 if (!info) {
                     videoEngine.close(handle);
@@ -283,6 +280,7 @@ export class Quartz implements IModule {
                     `[Quartz] RenderFile: opened ${info.width}x${info.height} ` +
                     `fps=${info.fps.toFixed(1)} frames=${info.frameCount}`);
             } catch (e) {
+                if (!fg.stillRendering(version)) return E_FAIL;
                 // Video format not supported (e.g., AVI) — gracefully skip
                 Logger.warn(LogCategory.COM, `[Quartz] RenderFile: video engine failed for "${vfsPath}": ${e} — skipping`);
                 fg.markCompleted();

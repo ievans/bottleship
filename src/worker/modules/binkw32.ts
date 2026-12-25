@@ -27,7 +27,7 @@ import { CTRL_PLAY_CURSOR, CTRL_BUFFER_BYTES, CTRL_BLOCK_ALIGN, CTRL_SAMPLE_RATE
 import { DirectDrawSurfaceObject, DirectDrawSurfaceState, isRenderSurface, type BitmapTextureSurface } from "./ddraw/com-objects";
 import { setAuthorityCpu, surfaceHasActiveWriteLease, unionSurfaceDirtyRegion } from "./ddraw/surface-sync";
 import { BB, BINKBUFFER_ALLOC_BYTES, binkSurfaceForPixelFormat, blitBinkRects, type BinkRect } from "./bink-buffer";
-import { resolveD3D8TextureSurface } from "./d3d8/shared-state";
+import { markD3D8SurfaceWritten, resolveD3D8TextureSurface } from "./d3d8/shared-state";
 import { resolveD3D9LockedTextureTarget, d3d9TextureUploadSeq } from "./d3d9/shared-state";
 import { readAnsiFromGuest } from "./codepage-utils";
 import { Mem } from "../core/memory/mem-accessor";
@@ -60,6 +60,8 @@ const BINK_SET_VOLUME_EXPORT = "_BinkSetVolume@8";
 const BINK_HANDLE_SIZE = 2048;
 /** Bink container header: 'BIK'+version, size, frames, …, width@20, height@24, fps@28/32. */
 const BINK_HEADER_BYTES = 44;
+const BINK_FILE_HANDLE = 0x00800000;
+const BINK_LEGACY_FILE_HANDLE = 0x08000000;
 /** Copy→upload has to be one frame apart to be evidence the upload took those pixels. */
 const SAME_FRAME_MS = 34;
 /** Consecutive same-frame uploads before an app is believed to publish the movie itself.
@@ -601,6 +603,11 @@ export class BinkW32 implements IModule {
         return resolveD3D8TextureSurface(addr);
     }
 
+    /** A D3D8 texture uploads through its device; a DDraw surface is flagged directly. */
+    private markCopyTargetWritten(dest: BitmapTextureSurface | null): void {
+        if (dest && !markD3D8SurfaceWritten(dest)) dest.gpuNeedsUpload = true;
+    }
+
     private resolveGlideLfbPointer(surfacePtr: number): number {
         if (!surfacePtr) return 0;
         const glide = System.getInstance().process?.getModule("glide2x") as Glide2x | undefined;
@@ -1019,6 +1026,14 @@ export class BinkW32 implements IModule {
      * Read the first `count` bytes of a VFS file — enough for a container header, without
      * pulling a 100 MB clip into memory to learn its dimensions.
      */
+    private usesFileHandle(nameOrHandle: number, flags: number): boolean {
+        // Older SDKs used a different bit for BINKFILEHANDLE. The bit was reused by
+        // later SDKs, so require a live file handle before treating it as the old ABI.
+        return (flags & BINK_FILE_HANDLE) !== 0 ||
+            ((flags & BINK_LEGACY_FILE_HANDLE) !== 0 &&
+                !!System.getInstance().resourceProvider.getFileHandle(nameOrHandle)?.vfsHandle);
+    }
+
     private async readVfsHeader(path: string, count: number): Promise<Uint8Array | null> {
         try {
             const vfs = System.getInstance().fileSystem;
@@ -1039,8 +1054,10 @@ export class BinkW32 implements IModule {
      * The file still has to EXIST and still has to be Bink — skipping playback is not a
      * licence to answer for a clip the bundle does not carry, and a guest that handles a
      * genuinely missing video must keep seeing that. What it gets instead of decoded
-     * frames is an HBINK whose FrameNum already equals Frames, so the guest's own loop
-     * observes end-of-stream on its next poll and completes normally.
+     * frames is a finished one-frame clip. FrameNum already equals Frames for callers
+     * that poll HBINK; BinkGetSummary also reports one frame for callers that count
+     * frames themselves. Advertising the original duration can otherwise make a
+     * guest repeatedly render and present a movie that has already been skipped.
      *
      * Dimensions come from the 44-byte Bink header rather than being invented: a guest
      * sizes its video panel from HBINK before the first frame.
@@ -1057,7 +1074,7 @@ export class BinkW32 implements IModule {
             return this.openSkippedBinkViaCustomIo(ctx, namePtr, flags);
         }
 
-        const isFileHandle = !!(flags & 0x00800000);
+        const isFileHandle = this.usesFileHandle(namePtr, flags);
 
         let header: Uint8Array | null = null;
         let label: string;
@@ -1098,7 +1115,8 @@ export class BinkW32 implements IModule {
      */
     private buildSkippedSession(header: Uint8Array, label: string): number {
         const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
-        const frames = view.getUint32(8, true);
+        const sourceFrames = view.getUint32(8, true);
+        const frames = 1;
         const width = view.getUint32(20, true);
         const height = view.getUint32(24, true);
         const fpsDividend = view.getUint32(28, true);
@@ -1141,7 +1159,7 @@ export class BinkW32 implements IModule {
         });
         Logger.log(LogCategory.SYSTEM,
             `BinkOpen(${label}) → 0x${guestPtr.toString(16)} SKIPPED as a finished stream ` +
-            `(${width}×${height} ${frames}f)`);
+            `(${width}×${height}, ${sourceFrames} source frames)`);
         return guestPtr;
     }
 
@@ -1226,7 +1244,7 @@ export class BinkW32 implements IModule {
                         return fallback("header is not Bink");
                     }
                     return buildSession(header, label);
-                })(), 8, 'BinkOpen:CustomIO', returnAddr);
+                })(), 8, 'BinkOpen:CustomIO', undefined, returnAddr);
                 return typeof result === 'object' && result !== null && !!result.suspendedForCallback;
             },
         };
@@ -1543,9 +1561,7 @@ export class BinkW32 implements IModule {
 
             await this.ensureLayout();
 
-            // BINKFILEHANDLE is the only flag that changes arg0 from a filename pointer to a
-            // Win32 HANDLE; the neighbouring I/O flags do not change its argument type.
-            const isFileHandle = !!(flags & 0x00800000);
+            const isFileHandle = this.usesFileHandle(namePtr, flags);
 
             let bytes: Uint8Array | null = null;
             let label: string;
@@ -1890,7 +1906,7 @@ export class BinkW32 implements IModule {
                             return 0;
                         }
                     }
-                    if (destSurface) destSurface.gpuNeedsUpload = true;
+                    this.markCopyTargetWritten(destSurface);
                     return 0;
                 }
                 // Fallback: BGRA → luminance
@@ -1908,7 +1924,7 @@ export class BinkW32 implements IModule {
                         return 0;
                     }
                 }
-                if (destSurface) destSurface.gpuNeedsUpload = true;
+                this.markCopyTargetWritten(destSurface);
                 return 0;
             }
 
@@ -1927,7 +1943,7 @@ export class BinkW32 implements IModule {
                             return 0;
                         }
                     }
-                    if (destSurface) destSurface.gpuNeedsUpload = true;
+                    this.markCopyTargetWritten(destSurface);
                     return 0;
                 }
                 // Fallthrough: use JS-side typed array conversion (Tier 1)
@@ -1948,7 +1964,7 @@ export class BinkW32 implements IModule {
                     return 0;
                 }
             }
-            if (destSurface) destSurface.gpuNeedsUpload = true;
+            this.markCopyTargetWritten(destSurface);
             return 0;
         };
 

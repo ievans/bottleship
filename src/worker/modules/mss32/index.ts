@@ -4,16 +4,16 @@ import { ThunkImplementation } from "../../core/thunking/thunk-dispatcher";
 import { Logger, LogCategory } from "../../core/logger";
 import { System } from "../../core/system";
 import { TimerKind } from "../../core/scheduler/types";
-import { setTimerHandler } from "../../core/scheduler/timer-wheel";
 import { TimeService } from "../../runtime/time";
 import { MSSContext, createMSSContext, SMP_DONE, SMP_PLAYING } from "./context";
-import { finishSamplePlayback, getBytesPerSecond, getPlaybackLengthBytes, setSampleStatus, setStreamStatus, writeSamplePosition, writeStreamPosition, startHeartbeat, stopHeartbeat } from "./helpers";
+import { finishSamplePlayback, getBytesPerSecond, getPlaybackLengthBytes, setSampleStatus, setStreamStatus, writeSamplePosition, writeStreamPosition, isEncodedFormat, startHeartbeat, stopHeartbeat } from "./helpers";
 import { updateEmulatorState, playSample, appendDecodedChunk, resetMssRingBuffers, pcmRingDataBytes, pcmRingEnded } from "./playback-engine";
-import { invokeEOSCallback, serviceAudioCallbacks } from "./callbacks";
+import { invokeEOSCallback, serviceAudioCallbacks, servePendingEOBCallbacks } from "./callbacks";
 import { pumpVfsStreams, serveIncrementalStreams } from "./stream-engine";
 import { mss32Module } from "../../api/mss32.api";
 import { convertToFloat } from "./audio-decode";
 import { createCoreExports } from "./core";
+import { clearQuickAudio, createQuickExports, serviceQuickAudio } from "./quick";
 import { createDigitalDriverExports } from "./digital-driver";
 import { createSampleExports } from "./sample";
 import { createSampleBufferExports } from "./sample-buffers";
@@ -66,23 +66,16 @@ export class MSS32 implements IModule {
         // busy-spinning guest thread starves host macrotasks, freezing sample completion
         // → MSS32 voice-pool saturation hang (mac). startHeartbeat re-arms it whenever a
         // digital driver is (re)opened; closing one stops it.
-        //
-        // This fires from the raw scheduler timer wheel, NOT from inside a guest thunk call,
-        // so it must never invoke a callback directly (confirmed by crashing one: a guest
-        // corrupted to EIP≈0 — "Scheduler fatal guard" — the first time this tried it).
-        // updateEmulatorState() only QUEUES a finished sample's EOS callback; the actual
-        // invocation is drained opportunistically from inside real mss32 thunk calls (see
-        // serviceAudioCallbacks, wired into exports below by installStreamServicePoints),
-        // which is a genuine thunk-dispatch safe point the same way _AIL_serve@0's handler is.
         this.ctx.heartbeatTick = () => { pumpVfsStreams(this.ctx); updateEmulatorState(this.ctx); };
         const ctx = this.ctx;
-        setTimerHandler(TimerKind.MSS_HEARTBEAT, () => ctx.heartbeatTick?.());
+        System.getInstance().scheduler?.timerWheel.bind(TimerKind.MSS_HEARTBEAT, () => ctx.heartbeatTick?.());
         startHeartbeat(this.ctx);
 
         // Merge all domain exports
         Object.assign(this.exports, createCoreExports(this.ctx));
         Object.assign(this.exports, createDigitalDriverExports(this.ctx));
         Object.assign(this.exports, createSampleExports(this.ctx));
+        Object.assign(this.exports, createQuickExports(this.ctx));
         Object.assign(this.exports, createSampleBufferExports(this.ctx));
         Object.assign(this.exports, createStreamExports(this.ctx));
         Object.assign(this.exports, createRedbookExports(this.ctx));
@@ -101,15 +94,17 @@ export class MSS32 implements IModule {
     }
 
     /**
-     * Miles exports can also service the stream timer.
+     * Every export doubles as a tick of Miles' stream timer.
      *
      * Real MSS services its streams from a background thread it starts itself, so a
      * title need never call AIL_serve — GTA Vice City registers file callbacks and
      * then only ever queries and steers, which left an app-backed stream to drain its
      * ring mid-file and stop for good. We cannot run that thread: topping such a
      * stream up means calling the app's own file callbacks, which is guest code, and
-     * guest code needs a thunk to park, which the playback heartbeat does not have.
-     * The wrappers below reuse existing Miles calls to service that work.
+     * guest code needs a thunk to park — something the playback heartbeat does not
+     * have. Every entry into mss32 does, so every entry is where the timer's work
+     * lands. Servicing on the API surface as a whole, rather than on the calls one
+     * title happens to make, is what keeps this generic.
      *
      * The export's own work runs FIRST and its answer is carried through the refill
      * chain, so a service point is invisible to the caller except in timing. A
@@ -119,9 +114,8 @@ export class MSS32 implements IModule {
      */
     private installStreamServicePoints(): void {
         for (const name of Object.keys(this.exports)) {
-            // The caller can be freeing an audio cache buffer before unlinking its entry.
-            // Calling guest code here can reenter the cache and evict the same entry.
-            // Keep completion callbacks and refills queued for the next service point.
+            // The caller can be freeing an audio cache buffer before unlinking its entry, and
+            // guest code run here could reenter the cache and evict that entry again.
             if (name === "_AIL_mem_free_lock@4" || name === "AIL_mem_free_lock") continue;
 
             // Parking a thunk whose stack cleanup we cannot read from the descriptor
@@ -134,11 +128,9 @@ export class MSS32 implements IModule {
             const serviced: ThunkImplementation = (thunkCtx, mem, args) => {
                 const result = impl(thunkCtx, mem, args);
                 if (typeof result !== "number") return result;
-                // One thunk to park, one service action per call: a queued EOS/stream/timer
-                // callback (see serviceAudioCallbacks) takes priority over a stream refill.
                 return serviceAudioCallbacks(this.ctx, thunkCtx, stackCleanup, `mss32:${name}`, result)
-                    ?? serveIncrementalStreams(this.ctx, thunkCtx, stackCleanup, `mss32:${name}`, result)
-                    ?? result;
+                    ?? servePendingEOBCallbacks(this.ctx, thunkCtx, stackCleanup, `mss32:${name}`, result)
+                    ?? serveIncrementalStreams(this.ctx, thunkCtx, stackCleanup, `mss32:${name}`, result) ?? result;
             };
             this.exports[name] = serviced;
         }
@@ -153,11 +145,12 @@ export class MSS32 implements IModule {
         const sample = ctx.samplesById.get(id);
         if (sample) {
             if (!sample.isPlaying) return; // already handled by heartbeat
-            // The message may describe the previous play on a recycled handle.
-            // The current PCM ring is authoritative about its state.
+            // The message may describe the previous play on a recycled handle; the
+            // current PCM ring is authoritative.
             if (pcmRingDataBytes(id) !== null && !pcmRingEnded(id)) return;
             finishSamplePlayback(ctx, sample, getPlaybackLengthBytes(sample));
             invokeEOSCallback(ctx, sample);
+            serviceQuickAudio(ctx);
             return;
         }
 
@@ -224,7 +217,7 @@ export class MSS32 implements IModule {
         }
     }
 
-    handleAudioPosition(id: number, positionFrames: number, loopsRemaining?: number): void {
+    handleAudioPosition(id: number, positionFrames: number, remainingPasses?: number, generation?: number): void {
         if (!Number.isFinite(positionFrames) || positionFrames < 0) return;
         const ctx = this.ctx;
 
@@ -259,8 +252,12 @@ export class MSS32 implements IModule {
         // Check if it's a stream (a paused one keeps isPlaying; a late position report
         // must not stamp SMP_PLAYING back over the SMP_STOPPED pause published for it)
         const stream = ctx.streamsById.get(id);
+        if (stream && isEncodedFormat(stream.fileFormat) && generation !== stream.playbackGeneration) return;
+        if (stream?.isPlaying && isEncodedFormat(stream.fileFormat) && remainingPasses !== undefined &&
+            Number.isSafeInteger(remainingPasses) && remainingPasses >= 0) {
+            stream.remainingPasses = remainingPasses;
+        }
         if (stream && stream.isPlaying && !stream.isPaused) {
-            if (loopsRemaining !== undefined) stream.loopsRemaining = loopsRemaining;
             const channels = Math.max(1, stream.channels || 1);
             const bytesPerSample = Math.max(1, (stream.bitsPerSample || 16) >> 3);
             const blockAlign = stream.blockAlign || channels * bytesPerSample;
@@ -348,7 +345,9 @@ export class MSS32 implements IModule {
         ctx.timers.clear();
         ctx.pendingTimerCallbacks.length = 0;
         ctx.pendingEOSCallbacks.length = 0;
+        ctx.pendingEOBCallbacks.length = 0;
         ctx.insideAilServe = false;
+        clearQuickAudio(ctx);
         resetMssRingBuffers();
         ctx.samples.clear();
         ctx.samplesById.clear();

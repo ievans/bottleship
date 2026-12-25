@@ -92,9 +92,10 @@ export function createWaveOutExports(ctx: MSSContext): Record<string, ThunkImple
         const driverAddr = args[0];
         Logger.log(LogCategory.SYSTEM, `MSS32: _AIL_waveOutClose@4 called: handle=0x${driverAddr.toString(16)}`);
 
-        // 1. Release every sample, including inactive rings still registered on the host.
+        // 1. Stop all playing samples
         for (const sample of ctx.samples.values()) releaseSamplePlayback(sample);
         ctx.pendingEOSCallbacks.length = 0;
+        ctx.pendingEOBCallbacks.length = 0;
 
         // 2. Reset sample array slots → all back to free (status=SMP_FREE at +0x08)
         if (ctx.driverSampleArray) {

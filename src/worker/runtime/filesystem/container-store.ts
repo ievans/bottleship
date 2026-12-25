@@ -17,7 +17,7 @@ import { gameIdToContainerDir } from "@bottleship/formats/wgb/container-id";
 
 export const BOTTLESHIP_ROOT = "bottleship";
 export const GAMES_DIR = "games";
-
+export const MAX_SAVE_CONTENT_BYTES = 256 * 1024 * 1024;
 /**
  * CoW tombstone sidecar. Lives OUTSIDE overlay/ so the guest never sees it via C:\, but it is part of
  * the save state: without it a restored truncated file reads its stale ROM tail past the overlay EOF.

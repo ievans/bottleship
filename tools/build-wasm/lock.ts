@@ -16,6 +16,10 @@ export const TARGET_OUTPUTS: Record<string, string[]> = {
     ],
     v86: ["public/v86.wasm"],
     "video-decoder": ["public/video-decoder.wasm"],
+    "mp3-decoder": ["public/mp3-decoder.wasm"],
+    "webgl2-shaders": ["public/webgl2-shaders.wasm"],
+    "wwt-hypercall": ["public/wwt-hypercall.wasm", "public/wwt-d3d9-arena.wasm"],
+    "wwt-provider": ["wwt_abi11", "wwt_abi11_threads", "wwt_wasm"].map(n => `public/wwt-provider/${n}.wasm`),
 };
 
 export interface Digest { sha256: string; bytes: number }

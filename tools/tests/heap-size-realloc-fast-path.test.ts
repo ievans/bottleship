@@ -283,9 +283,7 @@ describe("HeapSize / HeapReAlloc fast path == slow path", () => {
     });
 
     // ── HeapAlloc ─────────────────────────────────────────────────────────────
-    // Windows answers a zero-byte HeapAlloc with a unique, freeable block. d3dcompiler_46
-    // allocates its per-pool arrays by element count even when the count is 0, and reports
-    // the NULL it used to get here as "out of memory during compilation".
+    // All live zero-size allocations must be independently freeable on either tier.
     test("a zero-byte HeapAlloc returns distinct live blocks, on both tiers", () => {
         const fastPaths: Record<string, FastPathImplementation> = {};
         registerFastPathHeapFunctions({
@@ -302,5 +300,8 @@ describe("HeapSize / HeapReAlloc fast path == slow path", () => {
         }
         expect(new Set([fastA, fastB, slow]).size).toBe(3);
         expect(lastError).toBe(0);
+        for (const ptr of [fastA, fastB, slow]) {
+            expect((memExports["HeapFree"] as any)(ctx, mem, [HHEAP, 0, ptr])).toBe(1);
+        }
     });
 });

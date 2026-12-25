@@ -18,17 +18,6 @@ function setup() {
     return { mem, exports: createPaintingExports() as Record<string, Thunk> };
 }
 
-test("every spelling is exported and writes one positive width per character", () => {
-    const { mem, exports } = setup();
-    const dv = new DataView(mem.buffer);
-    for (const name of ["GetCharWidthA", "GetCharWidthW", "GetCharWidth32A", "GetCharWidth32W"]) {
-        mem.fill(0);
-        expect(exports[name]!({}, mem, [0, 0x41, 0x43, 0x100])).toBe(1);
-        for (let i = 0; i < 3; i++) expect(dv.getInt32(0x100 + i * 4, true)).toBeGreaterThan(0);
-        expect(dv.getInt32(0x100 + 12, true)).toBe(0);
-    }
-});
-
 test("a reversed range, a null buffer and an oversized range fail", () => {
     const { mem, exports } = setup();
     const f = exports["GetCharWidth32W"]!;

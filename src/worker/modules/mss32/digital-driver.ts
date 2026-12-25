@@ -59,6 +59,7 @@ export function createDigitalDriverExports(ctx: MSSContext): Record<string, Thun
         stopHeartbeat(ctx);
         for (const sample of ctx.samples.values()) releaseSamplePlayback(sample);
         ctx.pendingEOSCallbacks.length = 0;
+        ctx.pendingEOBCallbacks.length = 0;
         ctx.samples.clear();
         ctx.samplesById.clear();
         if (dig === ctx.digitalDriverHandle) {

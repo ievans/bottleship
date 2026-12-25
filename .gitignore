@@ -60,6 +60,7 @@ vendor/*
 !vendor/v86/**
 # Reproducible wasm build (tools/build-wasm): binaries and bindgen glue are built, never committed
 /public/*.wasm
+/public/wwt-provider/*.wasm
 /.build-wasm/
 tools/build-unpack-buffered/target/
 tools/build-unpack-buffered/pkg/
@@ -68,6 +69,7 @@ tools/build-unpack-streaming/target/
 
 # Build artifacts
 .build-ffmpeg/
+.build-vorbis/
 /bottleship-deploy.zip
 /public/_hp-saves.zip
 
