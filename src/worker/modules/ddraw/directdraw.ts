@@ -112,7 +112,7 @@ import type { WindowInfo } from "../user32/shared-state";
 import { noteFlipToGdiSurface } from "./gdi-visibility";
 import { resizeFullscreenWindowToMode } from "../../runtime/windowing/fullscreen-window";
 import { repaintDialogOverlayIfVisible, requestGuestDialogPaint } from "../user32/dialog-paint";
-import { sendDisplayChange } from "../user32/message";
+import { sendDisplayChange, sendModeSetMessages } from "../user32/message";
 
 type DDEnumCallback = (lpGUID: number, lpDriverDescription: number, lpDriverName: number, lpContext: number) => number;
 
@@ -141,10 +141,17 @@ function notePixelFormatRequest(view: DataView, pfAddr: number): void {
         `dwRGBBitCount=${bpp}${tag}`);
 }
 
-function resizeFullscreenWindow(system: System, width: number, height: number): void {
+type SizeNotice = { hwnd: number; wParam: number; lParam: number };
+
+/** Resize the cooperative window; returns the WM_SIZE the caller owes it, if any. */
+function resizeFullscreenWindow(system: System, width: number, height: number): SizeNotice | null {
     const hwnd = system.ddrawContext?.cooperative.hwnd;
-    if (!hwnd) return;
-    resizeFullscreenWindowToMode(hwnd, width, height, "DDraw");
+    if (!hwnd) return null;
+    let owed: SizeNotice | null = null;
+    resizeFullscreenWindowToMode(hwnd, width, height, "DDraw", (target, wParam, lParam) => {
+        owed = { hwnd: target, wParam, lParam };
+    });
+    return owed;
 }
 
 /**
@@ -182,12 +189,12 @@ function normalizeExclusiveCoopWindow(system: System, ddrawCtx: DDrawContext, wi
 }
 
 /** Apply host resize + restore GDI launcher chrome after SetDisplayMode. */
-function applyDisplayModeChange(system: System, ddrawCtx: DDrawContext, width: number, height: number): void {
+function applyDisplayModeChange(system: System, ddrawCtx: DDrawContext, width: number, height: number): SizeNotice | null {
     // SetDisplayMode IS a mode-set — this is the size SM_CXSCREEN must report from now on.
     system.requestHostResize(width, height, {
         modeSet: true, bpp: ddrawCtx.display.bpp, refreshRate: ddrawCtx.display.refresh,
     });
-    resizeFullscreenWindow(system, width, height);
+    const sizeNotice = resizeFullscreenWindow(system, width, height);
     if (ddrawCtx.cooperative.exclusive) {
         normalizeExclusiveCoopWindow(system, ddrawCtx, width, height);
     }
@@ -204,10 +211,11 @@ function applyDisplayModeChange(system: System, ddrawCtx: DDrawContext, width: n
             } else {
                 repaintDialogOverlayIfVisible(coopHwnd);
             }
-            return;
+            return sizeNotice;
         }
     }
     system.gdiContext.clearOverlay();
+    return sizeNotice;
 }
 
 /**
@@ -215,7 +223,7 @@ function applyDisplayModeChange(system: System, ddrawCtx: DDrawContext, width: n
  * first exclusive entry (so RestoreDisplayMode can revert), mutates context.display and
  * applies the host resize + coop-window normalization. Returns whether the mode actually
  * changed — the thunk then sends WM_DISPLAYCHANGE (the guest WinDrv keys its
- * windowed/fullscreen reconciliation off it).
+ * windowed/fullscreen reconciliation off it) — and the WM_SIZE the window is owed.
  */
 function applySetDisplayMode(
     system: System,
@@ -224,7 +232,7 @@ function applySetDisplayMode(
     height: number,
     bpp: number,
     refresh: number
-): boolean {
+): { changed: boolean; sizeNotice: SizeNotice | null } {
     const prevW = ddrawCtx.display.width;
     const prevH = ddrawCtx.display.height;
     const prevBpp = ddrawCtx.display.bpp;
@@ -240,11 +248,12 @@ function applySetDisplayMode(
     if (bpp > 0) ddrawCtx.display.bpp = bpp;
     ddrawCtx.display.refresh = refresh;
 
-    applyDisplayModeChange(system, ddrawCtx, ddrawCtx.display.width, ddrawCtx.display.height);
+    const sizeNotice = applyDisplayModeChange(system, ddrawCtx, ddrawCtx.display.width, ddrawCtx.display.height);
 
-    return ddrawCtx.display.width !== prevW
+    const changed = ddrawCtx.display.width !== prevW
         || ddrawCtx.display.height !== prevH
         || ddrawCtx.display.bpp !== prevBpp;
+    return { changed, sizeNotice };
 }
 
 /**
@@ -1399,8 +1408,9 @@ export const createDirectDrawExports = (context: DDrawContext): Record<string, T
         Logger.log(LogCategory.DDRAW, `IDirectDraw_SetDisplayMode (v1): ${width}x${height} @ ${bpp}bpp ${refresh}Hz`);
 
         const system = System.getInstance();
-        if (!applySetDisplayMode(system, context, width, height, bpp, refresh)) return DD_OK;
-        return sendDisplayChange(ctx, mem, context.display, STACK_CLEANUP_SETDISPLAYMODE_V1, "IDirectDraw_SetDisplayMode", DD_OK);
+        const { changed, sizeNotice } = applySetDisplayMode(system, context, width, height, bpp, refresh);
+        return sendModeSetMessages(
+            ctx, mem, changed ? context.display : null, sizeNotice, STACK_CLEANUP_SETDISPLAYMODE_V1, "IDirectDraw_SetDisplayMode", DD_OK);
     };
 
     exports["IDirectDraw_WaitForVerticalBlank"] = (_ctx, _mem, args) => {
@@ -1771,8 +1781,9 @@ export const createDirectDrawExports = (context: DDrawContext): Record<string, T
         Logger.log(LogCategory.SYSTEM, `IDirectDraw7_SetDisplayMode: this=0x${thisPtr.toString(16)}, w=${width}, h=${height}, bpp=${bpp}, refresh=${refresh}, flags=0x${(flags ?? 0).toString(16)}, ret=0x${retAddr.toString(16)}`);
 
         const system = System.getInstance();
-        if (!applySetDisplayMode(system, context, width, height, bpp, refresh)) return DD_OK;
-        return sendDisplayChange(ctx, mem, context.display, STACK_CLEANUP_SETDISPLAYMODE, "IDirectDraw7_SetDisplayMode", DD_OK);
+        const { changed, sizeNotice } = applySetDisplayMode(system, context, width, height, bpp, refresh);
+        return sendModeSetMessages(
+            ctx, mem, changed ? context.display : null, sizeNotice, STACK_CLEANUP_SETDISPLAYMODE, "IDirectDraw7_SetDisplayMode", DD_OK);
     };
 
     // Internal helper for EnumDisplayModes shared by all DDraw versions.

@@ -10,6 +10,7 @@ import { windows, type WindowInfo } from '../../src/worker/modules/user32/shared
 import { sendDisplayChange } from '../../src/worker/modules/user32/message';
 
 const WM_DISPLAYCHANGE = 0x007e;
+const WM_SIZE = 0x0005;
 const WS_POPUP = 0x80000000;
 const WS_CHILD = 0x40000000;
 const ESP = 0x2000;
@@ -241,20 +242,20 @@ describe('DirectDraw mode sets', () => {
         ['IDirectDraw4_SetDisplayMode', [0x100, 800, 600, 16, 0, 0]],
         ['IDirectDraw7_SetDisplayMode', [0x100, 800, 600, 16, 0, 0]],
     ] as const) {
-        test(`${name} notifies an exclusive window of its real size transition exactly once`, () => {
+        test(`${name} sends an exclusive window its real size transition exactly once`, () => {
             const own = mkWindow();
             ddCtx.cooperative = { hwnd: own, exclusive: true, flags: 0x11 };
             thunk(name, [...args]);
             returnFromAll();
             expect(windows.get(own)).toMatchObject({ width: 800, height: 600 });
             expect(wm().getWindow(own)!.rect).toMatchObject({ x: 0, y: 0, w: 800, h: 600 });
-            expect(posted.filter(m => m.msg === 5)).toEqual([
-                { hwnd: own, msg: 5, wParam: 0, lParam: ((600 << 16) | 800) >>> 0 },
-            ]);
-            posted = [];
+            // Sent, never queued: a guest draining its queue undispatched must still see it.
+            expect(invoked.map((c) => c.args.slice(0, 2))).toEqual([[own, WM_DISPLAYCHANGE], [own, WM_SIZE]]);
+            expect(invoked[1].args[3]).toBe(((600 << 16) | 800) >>> 0);
+            expect(posted.filter(m => m.msg === WM_SIZE)).toEqual([]);
             invoked = [];
             expect(thunk(name, [...args])).toBe(DD_OK);
-            expect(posted.filter(m => m.msg === 5)).toEqual([]);
+            expect(invoked).toEqual([]);
         });
     }
 
@@ -267,7 +268,8 @@ describe('DirectDraw mode sets', () => {
         ddCtx.cooperative = { hwnd: own, exclusive: true, flags: 0x11 };
         thunk('IDirectDraw7_SetDisplayMode', [0x100, 800, 600, 16, 0, 0]);
         returnFromAll();
-        expect(posted.filter(m => m.msg === 5)).toEqual([]);
+        expect(invoked.map((c) => c.args[1])).toEqual([WM_DISPLAYCHANGE]);
+        expect(posted.filter(m => m.msg === WM_SIZE)).toEqual([]);
     });
 
     test('a repeated display mode still announces a changed exclusive client extent', () => {
@@ -275,10 +277,9 @@ describe('DirectDraw mode sets', () => {
         ddCtx.cooperative = { hwnd: own, exclusive: true, flags: 0x11 };
         ddCtx.display.width = 800;
         ddCtx.display.height = 600;
-        expect(thunk('IDirectDraw7_SetDisplayMode', [0x100, 800, 600, 16, 0, 0])).toBe(DD_OK);
-        expect(posted.filter(m => m.msg === 5)).toEqual([
-            { hwnd: own, msg: 5, wParam: 0, lParam: ((600 << 16) | 800) >>> 0 },
-        ]);
+        thunk('IDirectDraw7_SetDisplayMode', [0x100, 800, 600, 16, 0, 0]);
+        expect(returnFromAll()).toBe(DD_OK);
+        expect(invoked.map((c) => c.args)).toEqual([[own, WM_SIZE, 0, ((600 << 16) | 800) >>> 0]]);
     });
 
     for (const name of ['IDirectDraw_RestoreDisplayMode', 'IDirectDraw7_RestoreDisplayMode']) {
