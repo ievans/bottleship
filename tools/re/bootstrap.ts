@@ -10,11 +10,12 @@
  * darwin/linux/win.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync, mkdirSync, writeFileSync, chmodSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, mkdirSync, writeFileSync, chmodSync, rmSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { ZipArchive } from "@bottleship/formats/zip";
 import { FileSource } from "../internal/file-source";
 import { tryResolveArchiveExtractPath } from "../internal/archive-extract-path";
+import downloads from "../supply-chain/downloads.json";
 
 const REPO = join(import.meta.dir, "..", "..");
 const GHIDRA_DIR = join(REPO, ".ghidra");        // gitignored
@@ -31,6 +32,18 @@ export interface ReEnv {
 
 function log(msg: string): void {
     console.error(`[re bootstrap] ${msg}`);
+}
+
+/** Download one hash-pinned entry of tools/supply-chain/downloads.json. */
+async function fetchPinned(name: keyof typeof downloads, dest: string): Promise<void> {
+    const pin = downloads[name] as { url: string; sha256: string };
+    if (!existsSync(dest)) await Bun.$`curl --proto =https -fsSL -o ${dest} ${pin.url}`;
+    const hash = new Bun.CryptoHasher("sha256");
+    for await (const chunk of Bun.file(dest).stream()) hash.update(chunk);
+    if (hash.digest("hex") !== pin.sha256) {
+        rmSync(dest);
+        throw new Error(`${name}: sha256 mismatch, deleted ${dest}`);
+    }
 }
 
 /** Parse the major version out of `java -version` stderr ("21.0.1" → 21, "1.8.0" → 8). */
@@ -112,19 +125,10 @@ async function ensureGhidra(): Promise<string> {
     const local = findChild(GHIDRA_DIR, /^ghidra_.*_PUBLIC$/);
     if (local && isValidGhidra(local)) return local;
 
-    // 3. Extract an already-downloaded zip, else download the latest release.
-    let zip = findChild(GHIDRA_DIR, /^ghidra_.*\.zip$/)
-        ?? (existsSync(GHIDRA_DIR) ? readdirSync(GHIDRA_DIR).filter(f => /^ghidra_.*\.zip$/.test(f)).map(f => join(GHIDRA_DIR, f))[0] : undefined);
-    if (!zip || !existsSync(zip)) {
-        await Bun.$`mkdir -p ${GHIDRA_DIR}`;
-        log("resolving latest Ghidra release…");
-        const rel = await (await fetch("https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/latest")).json() as any;
-        const asset = (rel.assets ?? []).find((a: any) => /ghidra_.*_PUBLIC_.*\.zip$/.test(a.name));
-        if (!asset) throw new Error("could not find a Ghidra PUBLIC zip in the latest release");
-        zip = join(GHIDRA_DIR, asset.name);
-        log(`downloading ${asset.name} (~${Math.round((asset.size ?? 0) / 1e6)} MB)…`);
-        await Bun.$`curl -sL -o ${zip} ${asset.browser_download_url}`;
-    }
+    // 3. Extract the pinned release, downloading it first if needed.
+    mkdirSync(GHIDRA_DIR, { recursive: true });
+    const zip = join(GHIDRA_DIR, basename(downloads.ghidra.url));
+    await fetchPinned("ghidra", zip);
     log(`unpacking ${zip}…`);
     await unzipInto(zip, GHIDRA_DIR);
     const extracted = findChild(GHIDRA_DIR, /^ghidra_.*_PUBLIC$/);
@@ -161,17 +165,12 @@ async function ensureJdk(minMajor: number): Promise<string> {
     let home = findHome();
     if (home) return home;
 
-    // 3. Extract an already-downloaded tarball, else download the required Temurin for this platform.
+    // 3. Extract the pinned Temurin for this platform, downloading it first if needed.
     await Bun.$`mkdir -p ${HOME_DIR}`;
-    let tar = existsSync(HOME_DIR) ? readdirSync(HOME_DIR).filter(f => new RegExp(`temurin${minMajor}\\.(tar\\.gz|zip)$`).test(f)).map(f => join(HOME_DIR, f))[0] : undefined;
-    if (!tar || !existsSync(tar)) {
-        const os = process.platform === "darwin" ? "mac" : process.platform === "win32" ? "windows" : "linux";
-        const arch = process.arch === "arm64" ? "aarch64" : "x64";
-        const ext = os === "windows" ? "zip" : "tar.gz";
-        tar = join(HOME_DIR, `temurin${minMajor}.${ext}`);
-        log(`downloading Temurin JDK ${minMajor} (${os}/${arch})…`);
-        await Bun.$`curl -sL -o ${tar} ${`https://api.adoptium.net/v3/binary/latest/${minMajor}/ga/${os}/${arch}/jdk/hotspot/normal/eclipse`}`;
-    }
+    const os = process.platform === "darwin" ? "mac" : process.platform === "win32" ? "windows" : "linux";
+    const arch = process.arch === "arm64" ? "aarch64" : "x64";
+    const tar = join(HOME_DIR, `temurin21.${os === "windows" ? "zip" : "tar.gz"}`);
+    await fetchPinned(`jdk-${arch}_${os}` as keyof typeof downloads, tar);
     log(`unpacking ${tar}…`);
     if (tar.endsWith(".zip")) await unzipInto(tar, HOME_DIR);
     else await Bun.$`tar -xzf ${tar} -C ${HOME_DIR}`;
@@ -197,7 +196,7 @@ async function ensurePython(): Promise<string> {
 
     log("creating python venv with pyghidra + capstone…");
     await Bun.$`${sys} -m venv ${join(HOME_DIR, "venv")}`;
-    await Bun.$`${venvPy} -m pip install --quiet pyghidra capstone`;
+    await Bun.$`${venvPy} -m pip install --quiet --require-hashes --only-binary=:all: -r ${join(import.meta.dir, "requirements.txt")}`;
     if (!existsSync(venvPy) || !hasPyghidra(venvPy)) {
         throw new Error(`venv setup failed under ${join(HOME_DIR, "venv")} — needs a system python 3.9+ on PATH`);
     }

@@ -18,12 +18,12 @@ Edit `server.json`:
 ## 2. Start
 
 ```sh
-docker network create proxy   # once, if it does not exist yet
 docker compose up -d --build
+docker network connect bottleship-lan-edge <reverse proxy container>   # once
 docker compose logs -f
 ```
 
-The container publishes no port. It is read-only, runs as an unprivileged user and has no capabilities.
+The container publishes no port, and its network is internal, so it cannot open connections to the internet. It is read-only, runs as an unprivileged user and has no capabilities.
 
 ## 3. Reverse proxy
 
