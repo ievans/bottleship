@@ -16,49 +16,65 @@
       "sha256": "6a216d9d9f2aea68a39834a21367da0d2344e2b47cb99acfbaf505451d056554",
       "bytes": 5935
     },
+    "public/mp3-decoder.wasm": {
+      "sha256": "78ec042806ed3e42d380ab7f09e9215ab86f18a739540bd69ca2ce62977ca907",
+      "bytes": 29465
+    },
     "public/unpack-buffered.wasm": {
-      "sha256": "e2b4bf6aa5b9078fe42aae3407bbe21809998d8cea2079a333e945ee4b98ff99",
-      "bytes": 226774
+      "sha256": "630e5bbf72d167da5063907622ab9d5ccb29db3b275ad1932b9e3f9241cb7739",
+      "bytes": 232056
     },
     "public/unpack-streaming.wasm": {
-      "sha256": "e783a4b224b58765727eef0f321f4aea6fb26b1fec420465dd97752c81a8a1ae",
-      "bytes": 62365
+      "sha256": "a6bb555212fe33e3ec38d3ceb968e02aa6a32d89a3542910be100efc1cf80910",
+      "bytes": 63313
     },
     "public/v86.wasm": {
-      "sha256": "f8ace472532059849f8aaa08de2f68776fe07d4d6fef54e81a03ef0cc835c32a",
-      "bytes": 2747319
+      "sha256": "a934d4fe89e4d14678540b83bbd58b2522c4e1c4a1685887b052863d26a76ff3",
+      "bytes": 2929300
     },
     "public/video-decoder.wasm": {
       "sha256": "52a80088679e4dc42b0a5a164da9eca86003763312152d1224a31a179c0d9b74",
       "bytes": 3143031
     },
+    "public/webgl2-shaders.wasm": {
+      "sha256": "54d2406663e18f14d275e3fbde4f2ce4512f0f112d8202de5ea1aaf448ae7b20",
+      "bytes": 1186539
+    },
+    "public/wwt-d3d9-arena.wasm": {
+      "sha256": "043cc3c0f5d833cacdd016aa22dc88c9bed746d552ed3fca54e570c92dd8fffe",
+      "bytes": 28315
+    },
+    "public/wwt-hypercall.wasm": {
+      "sha256": "88af68d74a0197b087c29c52514a0827a7123dcda3998002467a51af29f3c792",
+      "bytes": 35671
+    },
     "tools/build-unpack-buffered/pkg-node/unpack_buffered.d.ts": {
-      "sha256": "aad0623e67d04e0ed241da7c682b0f0a316298c066a6189445777c1c637c0963",
-      "bytes": 1169
+      "sha256": "a448dc9baa3d8a09419f037a602e74766e1d700c688b0353582ee46b000f3182",
+      "bytes": 1081
     },
     "tools/build-unpack-buffered/pkg-node/unpack_buffered.js": {
-      "sha256": "6ae4f53bbc02cee12ae5bd6db67f5f0e2e935ddc88b7606483e32a72cbf3ace5",
-      "bytes": 7934
+      "sha256": "946da84d34f99bb80b0334f7c5009ab2d945d29615cf59ead190e0e47238d4b1",
+      "bytes": 7846
     },
     "tools/build-unpack-buffered/pkg-node/unpack_buffered_bg.wasm": {
-      "sha256": "e2b4bf6aa5b9078fe42aae3407bbe21809998d8cea2079a333e945ee4b98ff99",
-      "bytes": 226774
+      "sha256": "630e5bbf72d167da5063907622ab9d5ccb29db3b275ad1932b9e3f9241cb7739",
+      "bytes": 232056
     },
     "tools/build-unpack-buffered/pkg-node/unpack_buffered_bg.wasm.d.ts": {
       "sha256": "b478ae9025ba8a002dd339ff1f967a3b1b3d5b5d52105ec600982b8d8263b4a3",
       "bytes": 609
     },
     "tools/build-unpack-buffered/pkg/unpack_buffered.d.ts": {
-      "sha256": "7524b048cd0637f95c81ffefed48867b6e90490f9875e2f33ffed57dbd94f032",
-      "bytes": 2721
+      "sha256": "9eba7cb9d6b0afc72f158c483be5d566dbbd021eaa7d3f322215dfdc62f26186",
+      "bytes": 2633
     },
     "tools/build-unpack-buffered/pkg/unpack_buffered.js": {
-      "sha256": "11b69143670198b68f14605c879628a650111f3bdbc619cc95c8b9b6c0d03c88",
-      "bytes": 11056
+      "sha256": "1c6b639ed50845d20541c0c4054c5003855181a9211b7bbb61c3b82e7ad42e33",
+      "bytes": 10968
     },
     "tools/build-unpack-buffered/pkg/unpack_buffered_bg.wasm": {
-      "sha256": "e2b4bf6aa5b9078fe42aae3407bbe21809998d8cea2079a333e945ee4b98ff99",
-      "bytes": 226774
+      "sha256": "630e5bbf72d167da5063907622ab9d5ccb29db3b275ad1932b9e3f9241cb7739",
+      "bytes": 232056
     },
     "tools/build-unpack-buffered/pkg/unpack_buffered_bg.wasm.d.ts": {
       "sha256": "b478ae9025ba8a002dd339ff1f967a3b1b3d5b5d52105ec600982b8d8263b4a3",

@@ -162,6 +162,8 @@ export const gdi32Module: ModuleDescriptor = {
         makeFunc("SetWindowOrgEx", 4),
         makeFunc("SetBrushOrgEx", 4),
         makeFunc("GetObjectType", 1),
+        makeFunc("GetBitmapDimensionEx", 2),
+        makeFunc("SetBitmapDimensionEx", 4),
         makeFunc("Arc", 9),
         makeFunc("Chord", 9),
         makeFunc("CreateBitmapIndirect", 1),
@@ -234,13 +236,18 @@ export const gdi32Module: ModuleDescriptor = {
         makeFunc("PtInRegion", 3),
         makeFunc("GetCharABCWidthsA", 4),
         makeFunc("GetCharABCWidthsW", 4),
-        // Declared so the synthetic gdi32 image EXPORTS them: a loader that walks the export
-        // table itself (the unicows loader linked into Rise of Nations' d3dgl.dll) cannot see a
+        makeFunc("GetCharABCWidthsFloatA", 4),
+        makeFunc("GetCharABCWidthsFloatW", 4),
+        // Declared for its stack shape; there is no handler. Outline metrics would send the
+        // caller on to native glyph outlines (GGO_NATIVE), which GetGlyphOutline refuses.
+        makeFunc("GetOutlineTextMetricsA", 3),
+
+        makeFunc("GetCharacterPlacementA", 6),
+        // The synthetic gdi32 image must EXPORT these: a loader that walks the export table
+        // itself (the unicows loader linked into Rise of Nations' d3dgl.dll) cannot see a
         // name GetProcAddress would only resolve on demand.
-        // DWORD GetGlyphOutline(HDC, UINT uChar, UINT fuFormat, LPGLYPHMETRICS, DWORD cjBuffer, LPVOID, const MAT2*)
         makeFunc("GetGlyphOutlineA", 7),
         makeFunc("GetGlyphOutlineW", 7),
-        // DWORD GetKerningPairs(HDC, DWORD nPairs, LPKERNINGPAIR)
         makeFunc("GetKerningPairsA", 3),
         makeFunc("GetKerningPairsW", 3),
 
@@ -312,5 +319,6 @@ export const gdi32Module: ModuleDescriptor = {
 
         // ICM / color management
         makeFunc("GetICMProfileW", 3),
+        makeFunc("GetGlyphIndicesW", 5),
     ]
 };

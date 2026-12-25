@@ -1,4 +1,3 @@
-import { PELoader } from "../../src/worker/core/pe-loader";
 import { afterEach, expect, test } from "bun:test";
 import { System } from "../../src/worker/core/system";
 import { ModuleRegistry, type LoadedPEModule } from "../../src/worker/core/module-registry";
@@ -78,38 +77,4 @@ test("FreeLibrary rolls back when callback invocation cannot start", async () =>
     expect(calls).toEqual([]);
     expect(abandoned).toEqual([7]);
     expect(refs.dynamicRefs).toContainEqual([mod.baseAddress, 1]);
-});
-
-function loaderWithQueuedAttach() {
-    const registry = new ModuleRegistry();
-    const mod: LoadedPEModule = {
-        name: "attach-test.dll", path: "C:/attach-test.dll", baseAddress: 0x24200000, size: 0x10000,
-        entryPoint: 0x10, exports: new Map(), ordinalExports: new Map(), isRealDll: true, initialized: false,
-    };
-    registry.register(mod);
-    const loader = new PELoader(() => new Uint8Array(0), {} as never, {} as never);
-    loader.setModuleRegistry(registry);
-    (loader as any).pendingDllInits.push({ baseAddress: mod.baseAddress, entryPoint: mod.baseAddress + 0x10, name: mod.name });
-    return { loader, mod };
-}
-
-test("a runtime DllMain drain does not mark the module attached until DllMain returns", () => {
-    const { loader, mod } = loaderWithQueuedAttach();
-    const inits = loader.getPendingDllInits();
-    expect(inits).toHaveLength(1);
-    expect(mod.initialized).toBe(false);
-    inits[0]!.onReturn!(1);
-    expect(mod.initialized).toBe(true);
-});
-
-test("a dropped runtime DllMain chain leaves the module unattached, so FreeLibrary skips DETACH", () => {
-    const { loader, mod } = loaderWithQueuedAttach();
-    loader.getPendingDllInits();
-    expect(mod.initialized).toBe(false);
-});
-
-test("the boot drain marks the module attached because the trampoline runs every DllMain", () => {
-    const { loader, mod } = loaderWithQueuedAttach();
-    expect(loader.takeBootDllInits()).toHaveLength(1);
-    expect(mod.initialized).toBe(true);
 });

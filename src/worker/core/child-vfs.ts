@@ -1,4 +1,5 @@
 import { VirtualFileSystem, type VfsFileHandle } from '../runtime/filesystem/vfs';
+import { publishContentChange } from '../runtime/filesystem/fs-change';
 import { Logger, LogCategory } from './logger';
 
 // The parent owns the filesystem and file objects; the child owns its cwd and address space.
@@ -20,14 +21,26 @@ const pathMethods = new Set([
     'classifyOpenFailure', 'parentDirectoryExists', 'ensureParentDirsSync', 'ensureDirTreeSync',
     'resolveRomMediaPath',
 ]);
+// @transient(constant set)
+const mutators = new Set([
+    'write', 'writeSync', 'truncateAt', 'deleteFile', 'removeDirectory',
+    'createDirectory', 'createDirectorySync', 'ensureParentDirsSync', 'ensureDirTreeSync',
+]);
 const asyncMethods = new Set(['open', 'createDirectory', 'deleteFile', 'removeDirectory', 'truncateAt']);
 
 type RemoteHandle = VfsFileHandle & { childHandle: number };
 type Request = { method: string; args: unknown[] };
 
 const CREATE_ALWAYS = 2;
+const OPEN_EXISTING = 3;
 const TRUNCATE_EXISTING = 5;
 const FILE_BEGIN = 0, FILE_CURRENT = 1;
+/** The path a request may change, or null for one that only reads. */
+function mutationTarget(method: string, args: readonly unknown[]): string | null {
+    const creates = (method === 'open' || method === 'openSync') && args[2] !== OPEN_EXISTING;
+    if (!creates && !mutators.has(method)) return null;
+    return typeof args[0] === 'string' ? args[0] : (args[0] as VfsFileHandle).path;
+}
 /** The dispatch has not answered the request; serve it as usual. */
 const NOT_ANSWERED = Symbol('not answered');
 
@@ -70,6 +83,54 @@ export function settleWithin(work: Promise<unknown>, budgetMs: number): Promise<
         work.then(() => false, () => false),
         new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(true), budgetMs); }),
     ]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * What a child asked of the parent's filesystem, kept on the PARENT: a child that saves at
+ * exit takes its own diagnostics down with it. Reads and pure queries are left out —
+ * the question this answers is "which file did it try to create or write, and what did we say".
+ */
+export interface ChildVfsTraceEntry { seq: number; method: string; target: string; detail: string; result: string; count: number }
+const CHILD_VFS_TRACE_CAPACITY = 512;
+// @transient(constant set)
+const TRACE_SKIPPED = new Set(['read', 'readSync', 'tell', 'setPosition', 'duplicateHandle', 'resolveRomMediaPath',
+    'statEntry', 'hasRomFile', 'fileExists', 'directoryExists', 'parentDirectoryExists', 'listDirectory',
+    'getFileSize', 'resolveStoredFile', 'classifyOpenFailure']);
+// @transient(diagnostic ring; a restored session starts a fresh one)
+const childVfsTrace: ChildVfsTraceEntry[] = [];
+// @transient(diagnostic counter for the ring above)
+let childVfsTraceSeq = 0;
+function traceChildVfs(method: string, args: unknown[], value: unknown, error: string | null): void {
+    if (TRACE_SKIPPED.has(method)) return;
+    const first = args[0];
+    const isHandle = !!first && typeof first === 'object';
+    const target = isHandle ? String((first as VfsFileHandle).path ?? '?') : String(first ?? '');
+    // A plain read-only open of an existing file that succeeded is the firehose; its failures are not.
+    if ((method === 'open' || method === 'openSync') && args[2] === 3 && value && !error
+        && ((Number(args[1]) >>> 0) & 0x40000000) === 0) return;
+    let detail = '';
+    if (method === 'open' || method === 'openSync') detail = `access=0x${(Number(args[1]) >>> 0).toString(16)} disposition=${args[2]}`;
+    else if (method === 'write' || method === 'writeSync') {
+        const data = args[1] as { length?: number; childBytes?: unknown[] } | undefined;
+        detail = `bytes=${data?.length ?? data?.childBytes?.length ?? '?'}`;
+    }
+    const result = error ? `ERROR ${error}`
+        : value && typeof value === 'object' ? ('childHandle' in value ? 'handle' : 'object')
+        : String(value);
+    const shown = result.slice(0, 160);
+    childVfsTraceSeq++;
+    // A polled open or a chunked write repeats; one entry with a count keeps the ring for the rest.
+    const last = childVfsTrace[childVfsTrace.length - 1];
+    if (last && last.method === method && last.target === target && last.detail === detail && last.result === shown) {
+        last.count++;
+        return;
+    }
+    if (childVfsTrace.length >= CHILD_VFS_TRACE_CAPACITY) childVfsTrace.shift();
+    childVfsTrace.push({ seq: childVfsTraceSeq, method, target, detail, result: shown, count: 1 });
+}
+/** The retained tail of child filesystem requests, oldest first, and how many were ever recorded. */
+export function readChildVfsTrace(): { total: number; entries: ChildVfsTraceEntry[] } {
+    return { total: childVfsTraceSeq, entries: childVfsTrace.slice() };
 }
 
 export function createChildVfsServer(vfs: VirtualFileSystem, buffer: SharedArrayBuffer,
@@ -179,12 +240,8 @@ export function createChildVfsServer(vfs: VirtualFileSystem, buffer: SharedArray
         const target = method === 'readSync' ? 'read' : method;
         const fn = vfs[target as keyof VirtualFileSystem] as (...args: unknown[]) => unknown;
         const opening = method === 'open' || method === 'openSync';
-        if (['write', 'writeSync', 'truncateAt', 'deleteFile', 'removeDirectory',
-            'createDirectory', 'createDirectorySync', 'ensureParentDirsSync', 'ensureDirTreeSync'].includes(method)
-            || (opening && decoded[2] !== 3)) {
-            const value = decoded[0];
-            onMutation?.(typeof value === 'string' ? value : (value as VfsFileHandle).path);
-        }
+        const changing = mutationTarget(method, decoded);
+        if (changing !== null) onMutation?.(changing);
         if (opening && (decoded[2] === CREATE_ALWAYS || decoded[2] === TRUNCATE_EXISTING)
             && vfs.getFileSize(String(decoded[0])) > 0) {
             return deferTruncation(String(decoded[0]), Number(decoded[1]), Number(decoded[2]));
@@ -204,8 +261,10 @@ export function createChildVfsServer(vfs: VirtualFileSystem, buffer: SharedArray
         let response: { value?: unknown; error?: string };
         try {
             response = { value: await serve(method, args) };
+            traceChildVfs(method, args, response.value, null);
         } catch (error) {
             response = { error: String(error) };
+            traceChildVfs(method, args, undefined, response.error!);
         }
         let bytes = encoder.encode(JSON.stringify(response));
         if (bytes.length > payload.length) {
@@ -278,6 +337,9 @@ export function createChildVfsClient(
             throw new Error(`Child VFS ${method} timed out`);
         }
         const response = JSON.parse(decoder.decode(payload.slice(0, Atomics.load(control, 1))));
+        // The parent's VFS made the change and told the parent's caches; this worker has its own.
+        const changed = mutationTarget(method, args);
+        if (changed !== null) publishContentChange(changed);
         if (response.error) throw new Error(response.error);
         const value = response.value;
         if (value && typeof value === 'object' && 'childHandle' in value) {

@@ -8,7 +8,8 @@
  * CI sets BS_WASM_NO_DOWNLOAD and always builds from source.
  *
  * Usage: bun tools/build-wasm/build.ts [target...] [--force] [--update]
- *   targets: dxt-kernel unpack-streaming unpack-buffered v86 video-decoder (default: all)
+ *   targets: dxt-kernel unpack-streaming unpack-buffered v86 video-decoder mp3-decoder
+ *            webgl2-shaders wwt-hypercall wwt-provider (default: all)
  *   --force   rebuild even when the outputs already match the lock
  *   --update  accept the result: rewrite the lock with this machine's output and toolchain
  */
@@ -87,8 +88,12 @@ function stripProducers(file: string): void {
     writeFileSync(file, Buffer.concat(kept));
 }
 
+/** The WWT compiler builds with its own release, which its scripts check (tools/build-wwt-cpu). */
+const WWT_RUST = "1.99.0";
+
 const probes: Record<string, () => string> = {
     rustc: () => capture("rustc", ["--version"]),
+    "rustc-wwt": () => capture("rustc", [`+${WWT_RUST}`, "--version"]),
     "wasm-bindgen": () => capture("wasm-bindgen", ["--version"]),
     clang: () => /clang version (\d+\.\d+\.\d+)/.exec(capture("clang", ["--version"]))?.[1] ?? "unknown",
 };
@@ -177,6 +182,37 @@ const targets: Record<string, Target> = {
             run("node", ["tools/check-wasm-exports.mjs", built], src);
             copy(built, join(ROOT, "public/v86.wasm"));
             stripProducers(join(ROOT, "public/v86.wasm"));
+        },
+    },
+    "mp3-decoder": {
+        needs: ["clang"],
+        build() {
+            run(process.execPath, ["tools/build-mp3-decoder/build.ts"], ROOT);
+            stripProducers(join(ROOT, "public/mp3-decoder.wasm"));
+        },
+    },
+    "webgl2-shaders": {
+        needs: ["rustc"],
+        build() {
+            const out = join(ROOT, "public/webgl2-shaders.wasm");
+            copy(join(cargoWasm("webgl2-shaders"), "webgl2_shaders.wasm"), out);
+            stripProducers(out);
+        },
+    },
+    "wwt-hypercall": {
+        needs: ["rustc"],
+        build() {
+            run(process.execPath, ["tools/build-wwt-hypercall/build.mjs"], ROOT);
+        },
+    },
+    "wwt-provider": {
+        needs: ["rustc-wwt"],
+        build() {
+            const env = { RUSTUP_TOOLCHAIN: WWT_RUST };
+            const python = process.platform === "win32" ? "python" : "python3";
+            run(python, ["tools/build-wwt-cpu/build-fast.py", "public/wwt-provider"], ROOT, env);
+            run(python, ["tools/build-wwt-cpu/build-fast.py", "--threads", "public/wwt-provider"], ROOT, env);
+            run(python, ["tools/build-wwt-cpu/build.py", "public/wwt-provider"], ROOT, env);
         },
     },
     "video-decoder": {

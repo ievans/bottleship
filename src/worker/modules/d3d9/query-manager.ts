@@ -15,6 +15,7 @@
  */
 
 import { d3d9NoteFence, d3d9NoteFenceQueriesServed } from "./d3d9-perf";
+import { recordGpuError } from "../../core/gpu-error-log";
 
 export const D3D9_QUERYTYPE_OCCLUSION = 9;
 export const D3D9_QUERYTYPE_TIMESTAMP = 10;
@@ -206,6 +207,7 @@ const SPARE_BUFFERS_PER_SIZE = 64;
 
 /** Demotions caused by slot pressure rather than by a missing capability: a later re-arm
  *  may put the query back on the GPU path once its pool has free slots again. */
+// @transient(constant table, identical in every session)
 const TRANSIENT_FALLBACK_REASONS = new Set([
     'query-pool-exhausted-in-pass',
     'occlusion-pass-pool-split',
@@ -1083,6 +1085,8 @@ export class D3D9QueryManager {
                 ? validation.value : 'query-resolve-validation-scope-failed';
             if (validationError) {
                 failureReason = validationError;
+                // The scope spans the frame's finish and submit, so the draws were lost as well.
+                recordGpuError("scope", "d3d9QueryBatch.validation", validationError);
                 if (map.status === 'fulfilled') readbackBuffer.unmap();
                 throw new Error(validationError);
             }

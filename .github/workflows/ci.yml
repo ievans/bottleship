@@ -7,6 +7,11 @@ on:
     branches: [main, develop]
   pull_request:
   workflow_dispatch:
+    inputs:
+      legacy_cpu:
+        description: Run optional v86 ABI and execution coverage
+        type: boolean
+        default: false
 
 # Least privilege: only publish-wasm, release and publish-image write, and each gets only the
 # permissions its own job needs.
@@ -50,6 +55,9 @@ jobs:
 
       - run: rustup toolchain install
 
+      # The WWT compiler has its own pin (tools/build-wwt-cpu/README.md).
+      - run: rustup toolchain install 1.99.0 --profile minimal --target wasm32-unknown-unknown --component rust-src
+
       - name: Cache wasm-bindgen CLI
         id: wasm-bindgen-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -66,7 +74,7 @@ jobs:
       - name: Build wasm (clang/rustc targets, verified against tools/build-wasm/wasm.lock.json)
         env:
           BS_WASM_NO_DOWNLOAD: "1"
-        run: clang --version && bun tools/build-wasm/build.ts dxt-kernel unpack-streaming unpack-buffered v86
+        run: clang --version && bun tools/build-wasm/build.ts dxt-kernel unpack-streaming unpack-buffered v86 mp3-decoder webgl2-shaders wwt-hypercall wwt-provider
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -78,6 +86,11 @@ jobs:
             public/unpack-buffered.wasm
             public/unpack-streaming.wasm
             public/v86.wasm
+            public/mp3-decoder.wasm
+            public/webgl2-shaders.wasm
+            public/wwt-d3d9-arena.wasm
+            public/wwt-hypercall.wasm
+            public/wwt-provider/*.wasm
             tools/build-unpack-buffered/pkg/**
             tools/build-unpack-buffered/pkg-node/**
 
@@ -93,16 +106,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # vendor/v86 is a file: dependency of package.json — bun install needs
-          # the submodule checked out even though the gate never builds it.
           submodules: true
           persist-credentials: false
           # NOT the default depth of 1. checkout passes fetch-depth straight through as
           # `git submodule update --depth=N`, and a shallow submodule fetch brings only the
           # submodule's DEFAULT branch (master); our gitlink lives on `bottleship`, so checkout
           # falls back to asking for the bare SHA and the server refuses it ("not our ref").
-          # Full depth also gives validate-jit-exports the submodule history its staleness
-          # check reads — shallow, that check finds no commits and passes vacuously.
           fetch-depth: 0
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -266,6 +275,34 @@ jobs:
           provenance: false
           cache-from: type=gha,scope=image
           cache-to: type=gha,mode=max,scope=image
+
+  legacy-cpu:
+    name: Optional v86 ABI and execution coverage
+    if: github.event_name == 'workflow_dispatch' && inputs.legacy_cpu
+    needs: build-wasm-clang
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: true
+          persist-credentials: false
+          # validate-jit-exports reads the submodule history; shallow, it passes vacuously.
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: wasm-clang-outputs
+
+      - name: Legacy backend ABI and execution tests
+        run: bun run gate:legacy
 
   dedup-scan:
     name: Dedup / dead-export scan (advisory)

@@ -12,6 +12,10 @@ on:
       - "tools/build-unpack-*/**"
       - "tools/build-dxt-kernel/**"
       - "rust-toolchain.toml"
+      - "tools/build-wwt-*/**"
+      - "tools/webgl2-shaders/**"
+      - "tools/build-mp3-decoder/**"
+      - "vendor/webwindows"
       - "vendor/v86"
       - ".github/workflows/wasm-repro.yml"
   workflow_dispatch:
@@ -46,6 +50,7 @@ jobs:
       - name: Install pinned toolchain
         run: |
           cd first/bottleship && rustup toolchain install && cd -
+          rustup toolchain install 1.99.0 --profile minimal --target wasm32-unknown-unknown --component rust-src
           wget -qO llvm.sh https://apt.llvm.org/llvm.sh
           sudo bash llvm.sh 18
           echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
@@ -53,8 +58,8 @@ jobs:
 
       - name: Build and verify (first path)
         working-directory: first/bottleship
-        run: clang --version && bun tools/build-wasm/build.ts --force dxt-kernel unpack-streaming unpack-buffered v86
+        run: clang --version && bun tools/build-wasm/build.ts --force dxt-kernel unpack-streaming unpack-buffered v86 mp3-decoder webgl2-shaders wwt-hypercall wwt-provider
 
       - name: Build and verify (second path)
         working-directory: second/checkout/bottleship
-        run: bun tools/build-wasm/build.ts --force dxt-kernel unpack-streaming unpack-buffered v86
+        run: bun tools/build-wasm/build.ts --force dxt-kernel unpack-streaming unpack-buffered v86 mp3-decoder webgl2-shaders wwt-hypercall wwt-provider

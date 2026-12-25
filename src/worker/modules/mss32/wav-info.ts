@@ -4,8 +4,8 @@ import { MemoryGuard } from "../../core/memory/mem-guard";
 import { buildPcmWavImage } from "@bottleship/formats/audio";
 import { MSSContext } from "./context";
 import {
+    DIG_F_ADPCM_MASK,
     ailBitsForWav,
-    ailSoundInfoAdpcmTag,
     countWavSampleFrames,
     decodeAdpcmToS16,
     inspectWavImage,
@@ -34,8 +34,6 @@ export function createWavInfoExports(ctx: MSSContext): Record<string, ThunkImple
         const samples = countWavSampleFrames(wav);
 
         writeAilSoundInfo(mem, infoPtr, {
-            // AILSOUNDINFO carries the RIFF format tag. Zero Hour uses this field
-            // to choose between PCM and ADPCM before it configures a sample.
             format: wav.formatTag,
             dataPtr: wav.dataGuestPtr,
             dataLen: wav.dataChunkSize,
@@ -46,6 +44,10 @@ export function createWavInfoExports(ctx: MSSContext): Record<string, ThunkImple
             blockSize,
             initialPtr: wav.dataGuestPtr,
         });
+
+        if (wav.formatTag === 17 || wav.formatTag === 2) {
+            ctx.wavFormatByDataPtr.set(wav.dataGuestPtr, wav.formatTag);
+        }
 
         Logger.log(
             LogCategory.SYSTEM,
@@ -68,8 +70,7 @@ export function createWavInfoExports(ctx: MSSContext): Record<string, ThunkImple
             Logger.warn(LogCategory.SYSTEM, "MSS32: _AIL_decompress_ADPCM@12: invalid arguments");
             return 0;
         }
-        const formatTag = ailSoundInfoAdpcmTag(info.format, info.bits, ctx.wavFormatByDataPtr.get(info.dataPtr));
-        if (formatTag === undefined) {
+        if ((info.format & DIG_F_ADPCM_MASK) === 0 && info.format !== 17 && !(info.format === 2 && info.bits === 4)) {
             Logger.warn(LogCategory.SYSTEM, `MSS32: _AIL_decompress_ADPCM@12: not ADPCM format=${info.format}`);
             return 0;
         }
@@ -86,6 +87,7 @@ export function createWavInfoExports(ctx: MSSContext): Record<string, ThunkImple
             return 0;
         }
 
+        const formatTag = ctx.wavFormatByDataPtr.get(info.dataPtr) ?? (info.format === 2 ? 2 : 17);
         const channels = Math.max(1, info.channels);
         const blockAlign = info.blockSize || (channels * 4);
         const compressed = mem.subarray(info.dataPtr, info.dataPtr + info.dataLen);

@@ -2,7 +2,7 @@
 # The Rust virtual-LAN relay (packages/lan-rust), as a static binary on an empty image. It serves
 # no game files and keeps all state in memory; run it with --config <server.json> to set
 # allowedOrigins. Published by .github/workflows/lan-image.yml as ghcr.io/<repo>-lan.
-FROM rust:1.97-alpine AS build
+FROM rust:1.97-alpine@sha256:3c38f3f82c2f3d73da3b38e18d279393a04cb43ddded0e35088a8c3324d40900 AS build
 RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY packages/lan-rust ./

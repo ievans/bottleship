@@ -6,12 +6,15 @@ import { ThunkImplementation } from '../../core/thunking/thunk-dispatcher';
 import { Logger, LogCategory, LogLevel } from '../../core/logger';
 import { EmulatorConfig } from '../../core/emulator-config-manager';
 import { Mem } from '../../core/memory/mem-accessor';
-import { sanitizeViewport } from '../../backends/webgpu/ddraw/types';
+import { isValidAddress } from '../../core/memory/address-guard';
+
 import { devices, deviceBoundDepthStencil, addComRef, isComObjectLive, deviceRenderTargetOverride, surfaceInfo } from './shared-state';
 import { ensureBackBufferSurface } from './device-lifecycle';
 import type { D3D8DeviceAdapter } from '../../backends/webgpu/d3d8/d3d8-device-adapter';
 import { writeDeviceCaps8 } from './caps';
 import { deviceCooperativeLevel } from '../../core/gpu/gpu-device-loss-contract';
+import { createPresentRegion, type PresentRect } from '../../backends/webgpu/shared/present-region';
+import { deviceWindowClientExtent, publishPresentedClient } from '../../runtime/windowing/fullscreen-window';
 
 const D3D_OK = 0;
 const D3DERR_INVALIDCALL = 0x8876086c;
@@ -56,17 +59,14 @@ export function createDeviceExports(): Record<string, ThunkImplementation> {
     exports['IDirect3DDevice8_BeginScene'] = (_ctx, _mem, args) => {
         const device = devices.get(args[0]);
         if (!device) return D3DERR_INVALIDCALL;
-        const rt = device.renderTarget;
-        device.viewport = sanitizeViewport(device.viewport, rt.width, rt.height);
+        device.beginScene();
         return D3D_OK;
     };
 
     exports['IDirect3DDevice8_EndScene'] = (_ctx, _mem, args) => {
         const device = devices.get(args[0]);
         if (!device) return D3DERR_INVALIDCALL;
-        // The frame's pixels are final here, and a title that read-Locks the finished
-        // frame does so between this call and Present — the only kick early enough.
-        device.pumpLockReadbackPrefetch("endScene");
+        device.endScene();
         return D3D_OK;
     };
 
@@ -74,8 +74,6 @@ export function createDeviceExports(): Record<string, ThunkImplementation> {
         const device = devices.get(args[0]);
         if (!device) return D3DERR_INVALIDCALL;
 
-        const Count = args[1] >>> 0;
-        const pRects = args[2] >>> 0;
         const Flags = args[3];
         const Color = args[4];
         // Z is passed as float bits in u32
@@ -88,44 +86,59 @@ export function createDeviceExports(): Record<string, ThunkImplementation> {
         if (Flags & 1) parts.push('TARGET');
         if (Flags & 2) parts.push('ZBUFFER');
         if (Flags & 4) parts.push('STENCIL');
-        Logger.log(LogCategory.SYSTEM, `D3D8 Clear flags=${parts.join('|')||Flags} color=0x${(Color>>>0).toString(16)} z=${Z.toFixed(2)} rects=${Count}`);
-
-        // Count/pRects were read but never used — every Clear() wiped the WHOLE active
-        // render target regardless of what rects the guest actually asked for. A title
-        // that clears a small region (its HUD, a letterbox bar, a dirty rect) after the
-        // world has already been drawn into the same target wipes the world out too; the
-        // HUD/letterbox then redraws on top, and the rest reads as solid black. Mirrors
-        // d3d9's IDirect3DDevice9_Clear rect handling.
-        if (Count === 0 && pRects) return D3D_OK; // explicit "nothing to clear", not full-target
-        if (Count > 0 && pRects) {
-            const rectBytes = Count * 16;
-            if (pRects + rectBytes > mem.byteLength) return D3DERR_INVALIDCALL;
+        Logger.log(LogCategory.SYSTEM, `D3D8 Clear flags=${parts.join('|')||Flags} color=0x${(Color>>>0).toString(16)} z=${Z.toFixed(2)}`);
+        const count = args[1] >>> 0;
+        const pRects = args[2] >>> 0;
+        // A NULL array clears the viewport; a non-NULL empty array clears nothing.
+        if (pRects) {
+            if (count === 0) return D3D_OK;
+            if (pRects > mem.byteLength || count > Math.floor((mem.byteLength - pRects) / 16) ||
+                !isValidAddress(mem, pRects, count * 16, "r")) return D3DERR_INVALIDCALL;
             const rects: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
-            for (let i = 0; i < Count; i++) {
+            for (let i = 0; i < count; i++) {
                 const p = pRects + i * 16;
-                const left = Mem.readInt32(p);
-                const top = Mem.readInt32(p + 4);
-                const right = Mem.readInt32(p + 8);
-                const bottom = Mem.readInt32(p + 12);
-                if (left === null || top === null || right === null || bottom === null) {
-                    return D3DERR_INVALIDCALL;
-                }
-                if (right <= left || bottom <= top) continue; // empty rect clears nothing
-                rects.push({ x1: left, y1: top, x2: right, y2: bottom });
+                const x1 = Mem.readInt32(p), y1 = Mem.readInt32(p + 4);
+                const x2 = Mem.readInt32(p + 8), y2 = Mem.readInt32(p + 12);
+                if (x1 === null || y1 === null || x2 === null || y2 === null) return D3DERR_INVALIDCALL;
+                if (x2 > x1 && y2 > y1) rects.push({ x1, y1, x2, y2 });
             }
-            if (rects.length === 0) return D3D_OK;
+            if (!rects.length) return D3D_OK;
             device.clear(Flags, Color, Z, Stencil, rects);
             return D3D_OK;
         }
-
         device.clear(Flags, Color, Z, Stencil);
         return D3D_OK;
     };
 
+    // Present(pSourceRect, pDestRect, hDestWindowOverride, pDirtyRegion). With both
+    // rectangles NULL the whole back buffer is the picture; otherwise the device composes
+    // the destination window's client image from them (present-region.ts).
+    const presentRegion = createPresentRegion();
+    const readPresentRect = (ptr: number, out: PresentRect): boolean => {
+        if (!ptr) return false;
+        const left = Mem.readUint32(ptr), top = Mem.readUint32(ptr + 4);
+        const right = Mem.readUint32(ptr + 8), bottom = Mem.readUint32(ptr + 12);
+        if (left === null || top === null || right === null || bottom === null) return false;
+        out.left = left | 0; out.top = top | 0; out.right = right | 0; out.bottom = bottom | 0;
+        return true;
+    };
     exports['IDirect3DDevice8_Present'] = (_ctx, _mem, args) => {
         const device = devices.get(args[0]);
         if (!device) return D3DERR_INVALIDCALL;
-        return device.present();
+        const pSourceRect = args[1] >>> 0;
+        const pDestRect = args[2] >>> 0;
+        // Where the canvas present places this frame inside the host view.
+        publishPresentedClient(device.presentsExclusiveFullscreen ? 0 : ((args[3] >>> 0) || device.presentWindow));
+        if (!pSourceRect && !pDestRect) return device.present();
+        presentRegion.hasSrc = readPresentRect(pSourceRect, presentRegion.src);
+        presentRegion.hasDst = readPresentRect(pDestRect, presentRegion.dst);
+        // A NULL destination is the destination window's client area for a windowed
+        // device and the back buffer for a fullscreen one (a zero client size says so).
+        const client = device.presentsExclusiveFullscreen
+            ? null : deviceWindowClientExtent((args[3] >>> 0) || device.presentWindow);
+        presentRegion.clientWidth = client ? client.width : 0;
+        presentRegion.clientHeight = client ? client.height : 0;
+        return device.present(presentRegion);
     };
 
     exports['IDirect3DDevice8_DrawPrimitive'] = (_ctx, _mem, args) => {
@@ -194,13 +207,7 @@ export function createDeviceExports(): Record<string, ThunkImplementation> {
             default: return D3D_OK;
         }
     };
-    // A static sentinel, not a real budget (there's no VRAM ceiling behind the WebGPU
-    // backend) — but some titles track their own running texture total against this number
-    // and throttle or silently stop creating new textures once their tally passes it. 256MB
-    // is low enough for a texture-heavy game to cross during a single long session, which
-    // reads as UI chrome and world detail silently going blank over time. 1GB keeps that
-    // self-imposed ceiling far out of reach without pretending to track real usage.
-    exports['IDirect3DDevice8_GetAvailableTextureMem'] = () => 1024 * 1024 * 1024;
+    exports['IDirect3DDevice8_GetAvailableTextureMem'] = () => 256 * 1024 * 1024; // 256MB
     exports['IDirect3DDevice8_ResourceManagerDiscardBytes'] = (_ctx, _mem, args) => {
         const device = devices.get(args[0]);
         if (!device) return D3DERR_INVALIDCALL;
@@ -254,7 +261,7 @@ export function createDeviceExports(): Record<string, ThunkImplementation> {
 
         let bound = device.depthStencilSurfacePtr || deviceBoundDepthStencil.get(args[0]) || 0;
         if (bound !== 0 && !isComObjectLive(bound)) {
-            device.depthStencilSurfacePtr = 0;
+            device.setDepthStencilSurfacePtr(0);
             deviceBoundDepthStencil.delete(args[0]);
             bound = 0;
         }

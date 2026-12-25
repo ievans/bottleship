@@ -17,7 +17,7 @@ import {
     CTRL_SAMPLE_RATE, CTRL_BITS_PER_SAMPLE, CTRL_BLOCK_ALIGN, CTRL_STATE,
     CTRL_LOOP_MODE, CTRL_VOLUME, CTRL_PAN, CTRL_FREQUENCY, CTRL_DATA_LENGTH,
     CTRL_STOP_REQUESTED, CTRL_FLAGS, CTRL_RESERVED, CTRL_BLOCK_BYTES, CTRL_SLOTS,
-    STATE_PLAYING, FLAG_CIRCULAR, FLAG_STREAMING, MIX_HISTORY_FRAMES,
+    STATE_PLAYING, FLAG_CIRCULAR, FLAG_STREAMING, FLAG_HOST_HOLD, MIX_HISTORY_FRAMES,
     CTRL_3D_POS_X, CTRL_3D_POS_Y, CTRL_3D_POS_Z,
     CTRL_3D_VEL_X, CTRL_3D_VEL_Y, CTRL_3D_VEL_Z,
     CTRL_3D_MIN_DIST, CTRL_3D_MAX_DIST, CTRL_3D_MODE,
@@ -303,6 +303,7 @@ class BottleShipAudioProcessor extends AudioWorkletProcessor {
             sampleAtHead: rb.i16[byteOff >> 1],
             sampleAtHeadP: rb.i16[(byteOff + 4) >> 1],
             starves: d.starves ?? 0,
+            overruns: d.overruns ?? 0,
             blocks: d.blocks ?? 0,
           });
         }
@@ -687,13 +688,15 @@ class BottleShipAudioProcessor extends AudioWorkletProcessor {
 
       const isStreaming = (flags & FLAG_STREAMING) !== 0;
       // The write-cursor hold below is for one-shot streams (video audio) that must END at
-      // the last written byte. A LOOPING buffer never holds: per the DirectSound streaming
+      // the last written byte. A LOOPING buffer does not hold: per the DirectSound streaming
       // buffer docs (IDirectSoundBuffer::Play with DSBPLAY_LOOPING) the play cursor keeps
       // wrapping whether or not the app refilled the ring — an under-written lap replays
       // its last content (also what real Windows does audibly when a pump stalls). Holding a looping stream would let
       // the app's own pump decide whether the play cursor advances, and a pump that sizes
       // each Lock from the cursor delta then deadlocks the moment it goes quiet.
-      const streamingHold = isStreaming && loopMode !== -1;
+      // FLAG_HOST_HOLD is the exception: the host, not the app, stopped the pump, and the
+      // module that set the flag takes it off soon after the app runs again.
+      const streamingHold = isStreaming && (loopMode !== -1 || (flags & FLAG_HOST_HOLD) !== 0);
       const dataView = rb.data;
       const bytesPerSample = bitsPerSample >> 3;
       // Which typed view can address this source's samples. CTRL_BLOCK_BYTES is a
@@ -722,6 +725,9 @@ class BottleShipAudioProcessor extends AudioWorkletProcessor {
       // writeCursorFrame = boundary up to which data has been written by the app
       const writeCursorBytes = isStreaming ? Atomics.load(ctrl, CTRL_WRITE_CURSOR) : 0;
       const writeCursorFrame = isStreaming ? Math.floor(writeCursorBytes / blockAlign) : 0;
+      const lead = (writeCursorFrame - Math.floor(pos) % totalFrames + totalFrames) % totalFrames;
+      // This block takes a looping stream past the app's last byte, into the lap before it.
+      const overrun = isStreaming && !streamingHold && lead > 0 && lead <= frames * rate;
 
       // Band-limited interpolation (SINC_TABLE) for a source slower than the output. Where
       // its window crosses the data's edge, a ring that continues there (a looping buffer,
@@ -924,6 +930,7 @@ class BottleShipAudioProcessor extends AudioWorkletProcessor {
         d.srcPeak = srcPeak;
         d.blocks = (d.blocks ?? 0) + 1;
         if (starvedThisSource) d.starves = (d.starves ?? 0) + starvedThisSource;
+        if (overrun) d.overruns = (d.overruns ?? 0) + 1;
       }
 
       // Write back play cursor (byte offset)

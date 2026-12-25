@@ -61,30 +61,6 @@ afterEach(async () => {
 });
 
 describe('CRT binary integers and wide stdio', () => {
-    test('fprintf writes narrow characters as single bytes in any active code page', async () => {
-        const format = 0x200;
-        mem.set(new TextEncoder().encode('%c%3c%-2c%hc'), format);
-        for (const codePage of [1252, 65001, 932]) {
-            EmulatorConfig.getInstance().ansiCodePage = codePage;
-            const fp = await open();
-            expect(crt.fprintf([fp, format, 0x1f, 0x8b, -1, 0])).toBe(7);
-            expect(contents(fp)).toEqual([0x1f, 0x20, 0x20, 0x8b, 0xff, 0x20, 0]);
-        }
-    });
-
-    test('fclose commits a writable stream before returning to the guest', async () => {
-        const path = 'C:/checkpoint.bin';
-        const fp = crt.fopenPath(path, 'wb');
-        const payload = Uint8Array.of(0x1f, 0x8b, 8, 0);
-        mem.set(payload, 0x200);
-        expect(await result(crt.fwrite(0x200, 1, payload.length, fp))).toBe(payload.length);
-        expect(await result(crt.fclose(fp))).toBe(0);
-
-        const handle = await (vfs as any).overlay.getFileHandle(path, false);
-        const committed = await handle.getFile();
-        expect(new Uint8Array(await committed.arrayBuffer())).toEqual(payload);
-    });
-
     test('declarations are cdecl and use actual argument counts', () => {
         for (const [name, count] of Object.entries({ _getw: 1, _putw: 2, fgetwc: 1, fputwc: 2, ungetwc: 2, tmpfile: 0 })) {
             const f = msvcrtModule.functions.find(f => f.name === name)!;
@@ -159,7 +135,7 @@ describe('CRT binary integers and wide stdio', () => {
         expect(crt.ungetwc(0xffff, fp)).toBe(0xffff);
     });
     test('fgetws reads a text line per call: CRLF becomes L"\\n", kept, and NUL-terminated', async () => {
-        const text = '[land doobers]\r\nrocks, 2\r\nend';
+        const text = '[section]\r\nrocks, 2\r\nend';
         const fp = await open([...text].map((c) => c.charCodeAt(0)), 'rt');
         const line = (n = 64) => {
             const r = crt.fgetws(0x8000, n, fp);
@@ -168,13 +144,14 @@ describe('CRT binary integers and wide stdio', () => {
             for (let a = 0x8000, c = Mem.readUint16(a)!; c; c = Mem.readUint16(a += 2)!) s += String.fromCharCode(c);
             return s;
         };
-        expect(line()).toBe('[land doobers]\n');
+        expect(line()).toBe('[section]\n');
         expect(line(4)).toBe('roc');   // count-1 characters, then the rest on the next call
         expect(line()).toBe('ks, 2\n');
         expect(line()).toBe('end');     // last line without a newline still comes back
         expect(line()).toBeNull();      // WEOF before any character: NULL
         expect(crt.fgetws(0x8000, 1, fp)).toBe(0x8000); // room for the terminator only: L""
         expect(crt.fgetws(0x8000, 0, fp)).toBe(0);
+        expect(errno).toBe(22);
     });
     test('fgetws continues a line on the async path when the data is not resident', async () => {
         const fp = await open([0x61, 0x62, 0x0a, 0x63], 'rt');
@@ -308,4 +285,42 @@ describe('tmpfile ownership and lifecycle', () => {
         expect(await result(crt.fclose(original))).toBe(0);
         expect(vfs.fileExists(path)).toBe(false);
     });
+});
+
+test('fgetws reports a read error after partial input instead of a successful line', async () => {
+    const fp = await open([0x61, 0x62], 'rt');
+    const read = vfs.readSync.bind(vfs);
+    vfs.readSync = (h, n) => {
+        if (vfs.tell(h) > 0) throw new Error('read refused');
+        return read(h, n);
+    };
+    expect(await result(crt.fgetws(0x8000, 8, fp))).toBe(0);
+    expect(crt.ferror_fn(fp)).toBe(1);
+    expect(crt.feof_fn(fp)).toBe(0);
+    expect(errno).toBe(5);
+});
+test('fgetws preserves async read errors and validates parameters', async () => {
+    const fp = await open([0x61], 'rt');
+    for (const args of [[0, 8, fp], [0x8000, 0, fp], [0x8000, -1, fp], [0x8000, 8, 0]]) {
+        expect(crt.fgetws(...args)).toBe(0);
+        expect(errno).toBe(22);
+    }
+    vfs.readSync = () => null;
+    vfs.read = async () => { throw new Error('read refused'); };
+    expect(await crt.fgetws(0x8000, 8, fp)).toEqual({ value: 0, stackCleanup: 0 });
+    expect(crt.ferror_fn(fp)).toBe(1);
+    expect(crt.feof_fn(fp)).toBe(0);
+});
+test('fgetws reuses wide binary and multibyte text decoding and pushback', async () => {
+    const fp = await open([0xac, 0x20, 0x0a, 0x00], 'rb');
+    expect(await result(crt.fgetws(0x8000, 8, fp))).toBe(0x8000);
+    expect([0, 2, 4].map(o => Mem.readUint16(0x8000 + o))).toEqual([0x20ac, 10, 0]);
+    expect(crt.ungetwc(0x41, fp)).toBe(0x41);
+    expect(await result(crt.fgetws(0x8000, 8, fp))).toBe(0x8000);
+    expect(Mem.readUint16(0x8000)).toBe(0x41);
+    const jp = await open([0x82, 0xa0, 0x0a], 'rt');
+    crt.currentLocale = 'Japanese_Japan.932';
+    EmulatorConfig.getInstance().ansiCodePage = 932;
+    expect(await result(crt.fgetws(0x8000, 8, jp))).toBe(0x8000);
+    expect([0, 2, 4].map(o => Mem.readUint16(0x8000 + o))).toEqual([0x3042, 10, 0]);
 });

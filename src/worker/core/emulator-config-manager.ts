@@ -302,6 +302,9 @@ export class EmulatorConfig {
     // Screen background color (for letterboxing/clearing)
     public screenBackgroundColor = { ...DEFAULT_SCREEN_BACKGROUND };
 
+    /** The host surface shows the whole desktop instead of framing the foreground window. */
+    public showWholeDesktop = false;
+
     // Memory configuration
     public memory = {
         ram: EMU_MEMORY_SIZE,
@@ -349,13 +352,6 @@ export class EmulatorConfig {
     // diverges under the f64 relaxed path and corrupts decode (NatalieBrooksSTH). Generic
     // capability (any bundle may declare it); mirrors real per-process x87 precision policy.
     public fpuStrict = false;
-
-    /**
-     * Opt-in: implicit primary presents of a guest that Flips wait for its next Flip
-     * (bounded) instead of being drawn at the next refresh. For titles whose front-buffer
-     * passes after a Flip are only incomplete because emulation stretches them.
-     */
-    public ddrawHoldPresentsUntilFlip = false;
 
     // ANSI code page (GetACP) — default 1252 (Western European)
     public ansiCodePage = 1252;
@@ -417,7 +413,6 @@ export class EmulatorConfig {
      * hook validates itself against the original guest function for its first N
      * calls (differential mode) and permanently self-disables on any mismatch.
      * Per-lib keys are indexed by descriptor id, e.g. `simex: { enable: false }`.
-     * The zlib/libpng/libjpeg static-lib hooks were removed as off the hot path.
      */
     public hleLibs: {
         enable: boolean;
@@ -520,6 +515,8 @@ export class EmulatorConfig {
                 `EmulatorConfig: Supported resolutions: ${this.supportedResolutions.map(r => `${r.width}x${r.height}x${r.bpp}@${r.refreshRate}Hz`).join(", ")}`
             );
         }
+
+        if (typeof config.showWholeDesktop === "boolean") this.showWholeDesktop = config.showWholeDesktop;
 
         // Apply screen background color override
         if (config.screenBackgroundColor) {
@@ -635,9 +632,8 @@ export class EmulatorConfig {
             Logger.log(LogCategory.SYSTEM, "EmulatorConfig: strict x87 FPU (relaxed-FPU disabled at boot, fpuStrict=true)");
         }
 
-        if (config.ddrawHoldPresentsUntilFlip) {
-            this.ddrawHoldPresentsUntilFlip = true;
-            Logger.log(LogCategory.SYSTEM, "EmulatorConfig: ddraw implicit presents wait for the next Flip (ddrawHoldPresentsUntilFlip=true)");
+        if (config.ddrawHoldPresentsUntilFlip !== undefined) {
+            Logger.log(LogCategory.SYSTEM, "EmulatorConfig: ddrawHoldPresentsUntilFlip is ignored and can be removed from the manifest: implicit primary presents draw the pixels committed at Unlock/Blt/BltFast");
         }
 
         // Apply per-game graphics quality override (layers on top of the global user pref)
@@ -781,7 +777,6 @@ export class EmulatorConfig {
         this.screenBackgroundColor = { ...DEFAULT_SCREEN_BACKGROUND };
         this.skipVideo = false;
         this.fpuStrict = false;
-        this.ddrawHoldPresentsUntilFlip = false;
         this.disabledDlls = [];
         this.appDirDlls = [];
         this.crtBinding = "auto";

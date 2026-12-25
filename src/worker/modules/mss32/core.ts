@@ -5,12 +5,13 @@ import { MemoryGuard } from "../../core/memory/mem-guard";
 import { isValidAddress } from "../../core/memory/address-guard";
 import { MSSContext, SMP_PLAYING } from "./context";
 import { ensureDriverHandle, startHeartbeat, stopHeartbeat, freeDriverResources, getBytesPerSecond, getPlaybackLengthBytes, getDigitalMasterVolume, setDigitalMasterVolume } from "./helpers";
-import { updateEmulatorState, releaseSamplePlayback, updateSamplePlayback, updateStreamPlayback } from "./playback-engine";
+import { updateEmulatorState, stopRingBuffer, releaseRingBuffer, updateSamplePlayback, updateStreamPlayback } from "./playback-engine";
 import { clampLevel, f32Arg } from "./volume-levels";
 import { fpuPush } from "../../core/fpu-helper";
 import { processPendingTimerCallbacks, processPendingEOSCallbacks, processPendingStreamCallbacks } from "./callbacks";
 import { pumpVfsStreams, serveIncrementalStreams } from "./stream-engine";
 import { ensureListener3D } from "./spatial";
+import { clearQuickAudio } from "./quick";
 
 /** The software 3D providers we publish, in the order Miles lists its redist. */
 const PROVIDERS_3D: ReadonlyArray<{ name: string; handle: number }> = [
@@ -56,9 +57,17 @@ export function createCoreExports(ctx: MSSContext): Record<string, ThunkImplemen
     exports["_AIL_shutdown@0"] = (ctxThunk, mem, args) => {
         Logger.log(LogCategory.SYSTEM, 'MSS32: _AIL_shutdown@0 called');
         stopHeartbeat(ctx);
+        clearQuickAudio(ctx);
         freeDriverResources(ctx);
         ctx.initialized = false;
-        for (const sample of ctx.samples.values()) releaseSamplePlayback(sample);
+        for (const sample of ctx.samples.values()) {
+            if (sample.isPlaying) {
+                if (!stopRingBuffer(sample.id)) {
+                    self.postMessage({ type: "audio_stop", payload: { id: sample.id } });
+                }
+            }
+            releaseRingBuffer(sample.id);
+        }
         ctx.pendingEOSCallbacks.length = 0;
         ctx.samples.clear();
         ctx.samplesById.clear();
