@@ -35,7 +35,7 @@ const getJson = (url: string) => memo.get(url) ?? memo.set(url, get(url).then(r 
 
 async function npm(spec: string, hash: string): Promise<string> {
     const at = spec.lastIndexOf("@"), name = spec.slice(0, at), version = spec.slice(at + 1);
-    const doc = await getJson(`https://registry.npmjs.org/${name.replace("/", "%2F")}`);
+    const doc = await getJson(`https://registry.npmjs.org/${name.replaceAll("/", "%2F")}`);
     if (doc.versions?.[version]?.dist?.integrity !== hash) throw new Error(`npm ${spec}: registry integrity differs from the lockfile`);
     return day(doc.time[version]);
 }
