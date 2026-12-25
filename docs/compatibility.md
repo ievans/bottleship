@@ -137,7 +137,7 @@ and the [smoke run instructions](harness.md#smoke-runs).
 | Close Combat II: A Bridge Too Far (GOG) | boots¶ | ✓ |
 | SimCity 3000 Unlimited (GOG) | boots¶ | ✓ |
 | RollerCoaster Tycoon Deluxe (GOG) | boots¶ | ✓ |
-| [Pharaoh + Cleopatra (GOG Gold, Pharaoh campaign)](#pharaoh) | First campaign mission, housing, save, and load in a fresh worker | ✓ |
+| [Pharaoh + Cleopatra (GOG Gold)](#pharaoh) | First mission of each game, housing, save, and load in a fresh worker | ✓ |
 
 \* retail has an intermittent mode-switch hiccup; the demo does not.
 
@@ -534,9 +534,14 @@ Checked 2026-12-25 with the GOG offline installer (2.1.0.15) converted by
 WWT Fast CPU mode. `tools/harness/regression/pharaoh-single-player.harness.ts` re-checks the
 main menu, a new family, the first campaign mission (Nubt), housing, Save game, and Load saved
 game in a fresh worker, with the intro movies skipped. Checked by hand only: the intro movies
-play, and the menu held 20 fps while the city ran at about 20 to 31 fps. Not covered: later
-missions, the Cleopatra campaign, the mission editor, and audio quality.
-`mss32!_AIL_set_sample_reverb` is still unimplemented. The game has no multiplayer.
+play, and the menu held 20 fps while the city ran at about 20 to 31 fps.
+
+Also checked by hand: the first Cleopatra mission (Valley of the Kings) with housing, Save
+game and Load saved game. In captured output, the menu music matched the game's MP3 sample for
+sample and the intro movie matched an FFmpeg decode, with no drift or gaps; mission audio had
+no clipping, dropouts or starved blocks. Nobody has judged the sound by ear.
+`mss32!_AIL_set_sample_reverb` is still unimplemented. Not covered: later missions, the other
+Cleopatra campaigns and the mission editor. The game has no multiplayer.
 
 ## Reporting compatibility
 

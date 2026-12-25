@@ -16,7 +16,7 @@ import { BufferSource } from "@bottleship/formats/unpack/source";
 import { sys, getModule, symbolize } from "../serialize";
 import { getHostAudioStats, resetHostAudioStats } from "../../worker-handlers/audio-bridge";
 import { CTRL_BLOCK_BYTES, CAPTURE_CTRL_CAPTURING, CAPTURE_CTRL_WRITTEN, CAPTURE_CTRL_CAPACITY,
-    CAPTURE_CTRL_SLOTS, CAPTURE_CHANNELS, CAPTURE_CAPACITY_FRAMES } from "../../../audio/audio-ring-buffer";
+    CAPTURE_CTRL_SAMPLE_RATE, CAPTURE_CTRL_SLOTS, CAPTURE_CHANNELS, CAPTURE_CAPACITY_FRAMES } from "../../../audio/audio-ring-buffer";
 import { ensureAudioCaptureSab } from "../../modules/audio-stats-sab";
 import { bytesToBase64 } from "./screen";
 import { sessionLogPath } from "../../../harness/session";
@@ -305,7 +305,9 @@ export function registerAudioCommands(svc: HarnessService): void {
         // start before arming so the first captured frames aren't silently dropped
         // (or, on a stale registration, missed entirely — see ensureAudioCaptureSab).
         await new Promise((r) => setTimeout(r, 150));
-        const capacity = Math.round(seconds * 48000);
+        const sampleRate = Atomics.load(ctrl, CAPTURE_CTRL_SAMPLE_RATE);
+        if (!sampleRate) return { error: "the master worklet has not registered for capture" };
+        const capacity = Math.round(seconds * sampleRate);
         Atomics.store(ctrl, CAPTURE_CTRL_CAPACITY, Math.min(capacity, CAPTURE_CAPACITY_FRAMES));
         Atomics.store(ctrl, CAPTURE_CTRL_WRITTEN, 0);
         Atomics.store(ctrl, CAPTURE_CTRL_CAPTURING, 1);
@@ -320,7 +322,6 @@ export function registerAudioCommands(svc: HarnessService): void {
 
         const pcm = new Float32Array(sab, CAPTURE_CTRL_SLOTS * 4, written * CAPTURE_CHANNELS);
         let peak = 0, clip = 0;
-        const sampleRate = 48000;
         const bytes = new Uint8Array(44 + pcm.length * 2);
         const view = new DataView(bytes.buffer);
         const writeStr = (off: number, s: string) => { for (let i = 0; i < s.length; i++) bytes[off + i] = s.charCodeAt(i); };
