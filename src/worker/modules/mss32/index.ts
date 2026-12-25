@@ -7,7 +7,7 @@ import { TimerKind } from "../../core/scheduler/types";
 import { TimeService } from "../../runtime/time";
 import { MSSContext, createMSSContext, SMP_DONE, SMP_PLAYING } from "./context";
 import { finishSamplePlayback, getBytesPerSecond, getPlaybackLengthBytes, setSampleStatus, setStreamStatus, writeSamplePosition, writeStreamPosition, startHeartbeat, stopHeartbeat } from "./helpers";
-import { updateEmulatorState, playSample, appendDecodedChunk, resetMssRingBuffers } from "./playback-engine";
+import { updateEmulatorState, playSample, appendDecodedChunk, resetMssRingBuffers, pcmRingDataBytes, pcmRingEnded } from "./playback-engine";
 import { invokeEOSCallback, serviceAudioCallbacks, servePendingEOBCallbacks } from "./callbacks";
 import { pumpVfsStreams, serveIncrementalStreams } from "./stream-engine";
 import { mss32Module } from "../../api/mss32.api";
@@ -145,6 +145,9 @@ export class MSS32 implements IModule {
         const sample = ctx.samplesById.get(id);
         if (sample) {
             if (!sample.isPlaying) return; // already handled by heartbeat
+            // The message may describe the previous play on a recycled handle; the
+            // current PCM ring is authoritative.
+            if (pcmRingDataBytes(id) !== null && !pcmRingEnded(id)) return;
             finishSamplePlayback(ctx, sample, getPlaybackLengthBytes(sample));
             invokeEOSCallback(ctx, sample);
             serviceQuickAudio(ctx);
@@ -154,7 +157,8 @@ export class MSS32 implements IModule {
         // Check if it's a stream
         const stream = ctx.streamsById.get(id);
         if (stream) {
-            if (!stream.isPlaying) return; // already handled by heartbeat
+            if (!stream.isPlaying || stream.isPaused || stream.source) return;
+            if (pcmRingDataBytes(id) !== null && !pcmRingEnded(id)) return;
             stream.isPlaying = false;
             stream.isPaused = false;
             stream.startTime = undefined;

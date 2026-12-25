@@ -96,7 +96,7 @@ test("SystemParametersInfo controls smoothing for default fonts already selected
         expect(textOut(gdi as any, 1, 0, 0, "%")).toBe(true);
         expect(target.directFillTextCalls).toBe(3);
     } finally {
-        systemGdi.fontSmoothingEnabled = previousSmoothing;
+        spi({} as never, mem, [75, Number(previousSmoothing), 0, 0]);
         if (previousCanvas) Object.defineProperty(globalThis, "OffscreenCanvas", previousCanvas);
         else delete (globalThis as any).OffscreenCanvas;
     }

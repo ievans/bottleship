@@ -414,6 +414,7 @@ export function writeBackDibSectionRect(
     const obj = unwrapBitmapObj(hBitmap);
     if (!obj || !obj.bitsPtr || !obj.dibStride) return;
     const bpp = obj.dibBpp ?? 32;
+    if (bpp === 8 && !obj.dibPalette?.length) return;
     if (bpp !== 32 && bpp !== 24 && bpp !== 16 && bpp !== 8 && bpp !== 4 && bpp !== 1) return;
     // Per-pixel write-back below; getCurrentMemory() hands out v86's Proxy, whose
     // per-element trap V8 cannot JIT. Nothing here re-enters the guest, so the plain

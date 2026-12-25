@@ -14,7 +14,7 @@ import {
     AILSOUNDINFO_SIZE, DIG_F_16BITS_MASK, DIG_F_ADPCM_MASK, DIG_F_STEREO_MASK,
     convertToFloat, decodeAudioFile, readAilSoundInfo, syncSampleRate,
 } from "./audio-decode";
-import { playSample, updateSamplePlayback, stopRingBuffer, resumeRingBuffer, seekRingBuffer, applySample3D } from "./playback-engine";
+import { playSample, releaseSamplePlayback, updateSamplePlayback, stopRingBuffer, resumeRingBuffer, seekRingBuffer, applySample3D } from "./playback-engine";
 import { System } from "../../core/system";
 import { armStreamingRing, releaseRingBuffer } from "./playback-engine";
 import { restartSampleBufferPlayback, updateSampleBufferPlayback } from "./sample-buffer-playback";
@@ -168,12 +168,8 @@ export function createSampleExports(ctx: MSSContext): Record<string, ThunkImplem
         const sample = ctx.samples.get(handle);
         if (sample) {
             // Stop playback and drop buffered PCM ownership before handle reuse.
-            if (sample.bufferPlayback) releaseRingBuffer(sample.id);
-            else if (sample.isPlaying || sample.isStopped) {
-                if (!stopRingBuffer(sample.id)) {
-                    self.postMessage({ type: "audio_stop", payload: { id: sample.id } });
-                }
-            }
+            releaseSamplePlayback(sample);
+            ctx.pendingEOSCallbacks = ctx.pendingEOSCallbacks.filter(pending => pending.handle !== handle);
             ctx.samplesById.delete(sample.id);
 
             // Mark slot as free — real MSS32 just sets SMP_FREE, doesn't full-zero
@@ -591,6 +587,11 @@ export function createSampleExports(ctx: MSSContext): Record<string, ThunkImplem
                     `MSS32: _AIL_set_sample_file@12: unsupported image at 0x${filePtr.toString(16)} → 0`);
                 return 0;
             }
+            // Miles applies the WAV's rate when configuring the sample; a rate set before
+            // loading the image belongs to the previous format.
+            if (sampleObj.fileFormat === "wav") {
+                exports["_AIL_set_sample_playback_rate@8"]!(ctxThunk, mem, [sample, sampleObj.sampleRate]);
+            }
         }
         return 1;
     };
@@ -999,6 +1000,9 @@ export function createSampleExports(ctx: MSSContext): Record<string, ThunkImplem
     exports["_AIL_release_3D_sample_handle@4"] = (ctxThunk, mem, args) =>
         exports["_AIL_release_sample_handle@4"]!(ctxThunk, mem, args);
 
+    // Positional voices share the 2D sample struct, callback slot and completion path.
+    exports["_AIL_register_3D_EOS_callback@8"] = exports["_AIL_register_EOS_callback@8"];
+
     // _AIL_set_3D_sample_file@8(S3D, file_image) — WAV in guest memory, parses RIFF size itself
     exports["_AIL_set_3D_sample_file@8"] = (ctxThunk, mem, args) =>
         exports["_AIL_set_sample_file@12"]!(ctxThunk, mem, [args[0], args[1], 0]);
@@ -1027,8 +1031,10 @@ export function createSampleExports(ctx: MSSContext): Record<string, ThunkImplem
     exports["_AIL_3D_sample_status@4"] = (ctxThunk, mem, args) =>
         exports["_AIL_sample_status@4"]!(ctxThunk, mem, args);
 
+    // F32 0.0..1.0, unlike the 2D setter's S32 0-127: passing the float bits through
+    // would clamp every positional sample to full volume.
     exports["_AIL_set_3D_sample_volume@8"] = (ctxThunk, mem, args) =>
-        exports["_AIL_set_sample_volume@8"]!(ctxThunk, mem, args);
+        exports["_AIL_set_sample_volume@8"]!(ctxThunk, mem, [args[0], Math.round(clampLevel(f32Arg(args[1])) * 127)]);
 
     exports["_AIL_3D_sample_volume@4"] = (ctxThunk, mem, args) =>
         exports["_AIL_sample_volume@4"]!(ctxThunk, mem, args);

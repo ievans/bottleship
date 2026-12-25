@@ -40,7 +40,8 @@ export function ensureBackBufferSurface(devicePtr: number, device: D3D8DeviceAda
     if (!vtableAddr) return 0;
 
     const rt = device.renderTarget;
-    const surfPtr = createComObject(vtableAddr);
+    // The device owns this surface; only the getters add guest references.
+    const surfPtr = createComObject(vtableAddr, 0);
     deviceBackBufferSurfaces.set(devicePtr >>> 0, surfPtr);
     device.registerSurfaceAlias(surfPtr, D3D8DeviceAdapter.BACK_BUFFER_ID);
     resourceToDevice.set(surfPtr, device);
@@ -185,7 +186,8 @@ export function bindAutoDepthStencil(devicePtr: number, mem: Uint8Array, pPresen
         return;
     }
 
-    const surfPtr = createComObject(vtableAddr);
+    // The device owns this surface; only the getters add guest references.
+    const surfPtr = createComObject(vtableAddr, 0);
     const surface = device.registerSurface(surfPtr, { width: w, height: h, format, renderTarget: false }, guestPtr);
     resourceToDevice.set(surfPtr, device);
     const info: D3D8SurfaceInfo = {

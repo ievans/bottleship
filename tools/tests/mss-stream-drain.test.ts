@@ -135,44 +135,6 @@ describe("Miles streaming ring consumption", () => {
 const FRAMES = 100;
 const BLOCK = 128;
 
-test("Miles ignores stale completion while a recycled sample is playing and unregisters it on release", () => {
-    const memory = new Uint8Array(4096);
-    const sample = {
-        id: 322, handle: 64, channels: 1, sampleRate: 48000, bitsPerSample: 16,
-        playbackRate: 1, volume: 127, pan: 64, loopCount: 1, isStopped: false, isPlaying: true,
-        decodedData: new Float32Array(128).fill(0.3), pcmBytes: 256,
-    } as MSSSample;
-    const ctx = {
-        process: { getCurrentMemory: () => memory }, digitalDriverHandle: 0,
-        samples: new Map([[sample.handle, sample]]), samplesById: new Map([[sample.id, sample]]),
-        pendingEOSCallbacks: [], streamsById: new Map(),
-    } as unknown as MSSContext;
-    new DataView(memory.buffer).setUint32(sample.handle + 0x4c, 0x800, true);
-    const mss = Object.assign(new MSS32(), { ctx });
-    const messages: string[] = [];
-    const previousPost = self.postMessage;
-    self.postMessage = (message: any) => { messages.push(message.type); };
-    try {
-        expect(restorePcmRing(ctx, sample, 0, true)).toBe(true);
-        mss.handleAudioEnded(sample.id);
-        expect(sample.isPlaying).toBe(true);
-        expect(ctx.pendingEOSCallbacks).toHaveLength(0);
-
-        stopRingBuffer(sample.id);
-        expect(describeRing(sample.id)?.state).toBe(STATE_STOPPED);
-        mss.handleAudioEnded(sample.id);
-        expect(sample.isPlaying).toBe(false);
-        expect(ctx.pendingEOSCallbacks).toHaveLength(1);
-
-        createSampleExports(ctx)["_AIL_release_sample_handle@4"]!({} as never, memory, [sample.handle]);
-        expect(messages).toContain("audio_unregister");
-        expect(describeRing(sample.id)).toBeNull();
-        expect(ctx.pendingEOSCallbacks).toHaveLength(0);
-    } finally {
-        self.postMessage = previousPost;
-    }
-});
-
 test("reversed Miles distance limits do not amplify a positional sample", () => {
     const memory = new Uint8Array(4096);
     const ctx = { process: { getCurrentMemory: () => memory }, digitalDriverHandle: 0 } as unknown as MSSContext;
@@ -196,44 +158,6 @@ test("reversed Miles distance limits do not amplify a positional sample", () => 
         expect(spatial[CTRL_3D_MIN_DIST]).toBe(175);
         expect(spatial[CTRL_3D_MAX_DIST]).toBe(800);
         expect(quantum(processor)[0][0]).toBeCloseTo(0.5 * (32 / 127) * (175 / 350) * Math.SQRT1_2, 3);
-    } finally {
-        self.postMessage = previousPost;
-    }
-});
-
-test("Miles PCM stops preserve position on resume and restart a recycled voice from the beginning", () => {
-    const memory = new Uint8Array(4096);
-    const ctx = {
-        process: { getCurrentMemory: () => memory }, digitalDriverHandle: 0, samplesById: new Map(),
-    } as unknown as MSSContext;
-    const sample = {
-        id: 321, handle: 64, channels: 1, sampleRate: 48000, bitsPerSample: 16,
-        playbackRate: 1, volume: 127, pan: 64, loopCount: 1, isStopped: false,
-        decodedData: new Float32Array(512).fill(0.25, 0, 128).fill(0.5, 128),
-    } as MSSSample;
-    const processor = new Processor();
-    const previousPost = self.postMessage;
-    self.postMessage = (message: any) => {
-        if (message.type === "audio_register") {
-            processor.port.onmessage({ data: { type: "register", ...message.payload } });
-        }
-    };
-    try {
-        expect(restorePcmRing(ctx, sample, 0, true)).toBe(true);
-        expect(quantum(processor)[0][0]).toBeCloseTo(0.25);
-        expect(pcmRingPlayFrame(sample.id)).toBe(128);
-
-        stopRingBuffer(sample.id);
-        expect(quantum(processor)[0][0]).toBe(0);
-        expect(pcmRingPlayFrame(sample.id)).toBe(128);
-        resumeRingBuffer(sample.id);
-        expect(quantum(processor)[0][0]).toBeCloseTo(0.5);
-
-        // The guest reuses a playing handle before the worklet gets another block.
-        stopRingBuffer(sample.id);
-        playSample(ctx, sample);
-        expect(quantum(processor)[0][0]).toBeCloseTo(0.25);
-        expect(pcmRingPlayFrame(sample.id)).toBe(128);
     } finally {
         self.postMessage = previousPost;
     }

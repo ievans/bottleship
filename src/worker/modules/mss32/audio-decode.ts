@@ -517,7 +517,7 @@ export function parseWav(data: Uint8Array): { data: Uint8Array; channels: number
         return null;
     }
 
-    if (info.formatTag !== 1 && info.formatTag !== 17 && !(info.formatTag === 3 && info.bitsPerSample === 32)) {
+    if (info.formatTag !== 1 && info.formatTag !== 2 && info.formatTag !== 17 && !(info.formatTag === 3 && info.bitsPerSample === 32)) {
         Logger.warn(LogCategory.SYSTEM, `MSS32: Unsupported WAV format tag ${info.formatTag}`);
         return null;
     }

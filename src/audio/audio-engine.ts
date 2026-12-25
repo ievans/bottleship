@@ -218,6 +218,11 @@ export class AudioEngine {
     this.autoResumeArmed = true;
     const onGesture = () => {
       if (this.userPaused) return;
+      // The browser can pause a media element while the context keeps running.
+      for (const [id, source] of this.encodedSources) {
+        if (source.element.paused && !source.element.ended && !source.startPending && !source.playAttempt
+            && !this.pausedEncodedSources.has(id)) void this.playStreamElement(id, source);
+      }
       if (this.context && this.context.state === "running" && this.pausedEncodedSources.size === 0) return;
       void this.resumeIfNotPaused();
     };

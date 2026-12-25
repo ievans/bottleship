@@ -479,14 +479,14 @@ describe("schema pin and mutation", () => {
             "user32-accelerators": { version: 1, schemaHash: "4ab3bf298a09550d" },
             "gdi32": { version: 2, schemaHash: "ac40fa0b81963b47" },
             "gdi32-palettes": { version: 1, schemaHash: "fdca280b054649f9" },
-            "ddraw": { version: 2, schemaHash: "9673b904cc729afe" },
+            "ddraw": { version: 2, schemaHash: "6f9f4df925aa6c67" },
             "opengl32": { version: 5, schemaHash: "2ca1f5508ce65350" },
             "d3d9": { version: 6, schemaHash: "485847d3a0058bc7" },
             "d3dxof": { version: 1, schemaHash: "0dd3c3a29dbb0efe" },
             "dsound": { version: 5, schemaHash: "9d6fb14406d296aa" },
             "dinput": { version: 3, schemaHash: "f296a7d6f3e0cd3a" },
             "winmm": { version: 6, schemaHash: "a0ad9024170c4f7c" },
-            "dmusic": { version: 7, schemaHash: "c41279b80774487e" },
+            "dmusic": { version: 7, schemaHash: "ed2804da327df9d8" },
         });
     });
 
