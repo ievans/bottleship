@@ -31,7 +31,8 @@ const UI = {
 } as const;
 // Free ground beside the road in the first mission's opening view.
 const PLOTS = [[300, 375], [325, 362], [350, 350]] as const;
-const WORLD = [0, 30, 480, 480] as const;
+// Tight around PLOTS: the rest of the view animates on its own.
+const BUILT_AREA = [270, 320, 380, 395] as const;
 
 type Chain = ReturnType<typeof harness>;
 type Point = readonly [number, number];
@@ -78,16 +79,15 @@ async function guestHealth(what: string): Promise<void> {
 }
 
 async function list(path: string): Promise<{ name: string; path: string; kind: string; size: number }[]> {
-    const r = await harness().fsList(path).run();
-    return r.ok ? ((r.named as any).fsList ?? []) : [];
+    return (await step("fsList", harness().fsList(path))).fsList ?? [];
 }
 
 async function bootToMenu(): Promise<string> {
     await step("boot", harness().openWgb(wgb!).sleep(25_000));
     await click(UI.title, 6000);
     const st = (await step("cwd", harness().call("fsList", "C:/Games"))).fsList as { path: string }[];
-    const root = st.find((e) => /gog-/i.test(e.path))?.path ?? st[0]?.path;
-    if (!root) fail("no game directory under C:/Games");
+    const root = st.find((e) => /gog-/i.test(e.path))?.path;
+    if (!root) fail("no GOG game directory under C:/Games");
     return `${root}/Save`;
 }
 
@@ -114,7 +114,8 @@ try {
     await click(UI.housing, 2000);
     for (const p of PLOTS) await click(p, 3000);
     const built = await shot("02-housing");
-    if (meanDiff(empty, built, WORLD) < 1) fail("placing houses changed nothing in the city view");
+    const change = meanDiff(empty, built, BUILT_AREA);
+    if (change < 10) fail(`no houses appeared on the plots (diff ${change.toFixed(1)})`);
     await guestHealth("first mission");
 
     // 3. Save game.
@@ -126,12 +127,16 @@ try {
     const st = (await step("fsStat", harness().fsStat(savePath))).fsStat as { exists?: boolean; size?: number } | null;
     if (!st || st.exists === false || (st.size ?? 0) < 100_000) fail(`Save game wrote no save at ${savePath}: ${JSON.stringify(st)}`);
 
+    await step("flush", harness().fsFlush());
+
     // 4. Fresh worker: load the save back.
     saveDir = await bootToMenu();
     const families = (await list(saveDir)).map((e) => e.name.toLowerCase())
         .filter((n) => n.endsWith(".dat")).map((n) => n.slice(0, -4)).sort();
     await click(UI.play, 6000);
-    await click([181, 134 + 16 * families.indexOf(FAMILY)], 3000);
+    const row = families.indexOf(FAMILY);
+    if (row < 0) fail("the family did not survive the reload");
+    await click([181, 134 + 16 * row], 3000);
     await click(UI.proceed, 6000);
     await click(UI.loadSaved, 6000);
     await shot("04-load-dialog");

@@ -99,7 +99,9 @@ export function resizeDeviceWindowClient(
     // device Reset would otherwise Reset, hear WM_SIZE, and Reset again without end.
     if (sizeChanged || !wasVisible) {
         const lParam = ((width & 0xFFFF) | ((height & 0xFFFF) << 16)) >>> 0;
-        if (deliverSize) deliverSize(hwnd, SIZE_RESTORED, lParam);
+        // A window being shown now has its activation messages still queued; Windows
+        // delivers those before WM_SIZE, so the size stays behind them.
+        if (deliverSize && wasVisible) deliverSize(hwnd, SIZE_RESTORED, lParam);
         else system.windowManager?.postMessage(hwnd, WM_SIZE, SIZE_RESTORED, lParam);
     }
     Logger.log(LogCategory.SYSTEM,

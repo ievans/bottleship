@@ -473,6 +473,9 @@ interface BinkBufferSession {
     destY: number;
 }
 
+/** Size of the string BinkGetError points at. */
+const BINK_ERROR_BYTES = 256;
+
 export const BINKW32_FIELDS = {
     name: 'transient', exports: 'host', process: 'host', sessions: 'transient', lastSurfaceBpp: 'save', layout: 'derive',
     buildResolution: 'derive', binkBuffers: 'transient', ddPrimary: 'save', pendingIoSize: 'save', pendingIoOpen: 'save',
@@ -573,6 +576,22 @@ export class BinkW32 implements IModule {
         const space = System.getInstance().process?.addressSpace;
         if (space && !space.validateRange(address, size, "w")) return false;
         return true;
+    }
+
+    private errorBuffer(): number {
+        if (!this.errorPtr) {
+            const ptr = this.process.memory.alloc(BINK_ERROR_BYTES, "THUNK_DATA", "rw");
+            if (ptr && this.writeBytesChecked(ptr, new Uint8Array(BINK_ERROR_BYTES))) this.errorPtr = ptr;
+        }
+        return this.errorPtr;
+    }
+
+    private setError(text: string): void {
+        const ptr = this.errorBuffer();
+        if (!ptr) return;
+        const bytes = new Uint8Array(BINK_ERROR_BYTES);
+        bytes.set(new TextEncoder().encode(text).subarray(0, BINK_ERROR_BYTES - 1));
+        this.writeBytesChecked(ptr, bytes);
     }
 
     private writeBytesChecked(address: number, bytes: Uint8Array): boolean {
@@ -1552,7 +1571,7 @@ export class BinkW32 implements IModule {
         };
 
         // в”Ђв”Ђ BinkOpen(const char* name, DWORD flags) → HBINK в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
-        this.exports["_BinkOpen@8"] = (async (ctx, mem, args) => {
+        const openBink = (async (ctx, mem, args) => {
             const namePtr = args[0];
             const flags   = args[1];
 
@@ -1737,6 +1756,13 @@ export class BinkW32 implements IModule {
                 Logger.error(LogCategory.SYSTEM, `BinkOpen(${label}) error: ${e}`);
                 return 0;
             }
+        }) as ThunkImplementation;
+
+        this.exports["_BinkOpen@8"] = (async (ctx, mem, args) => {
+            const result = await openBink(ctx, mem, args);
+            if (result === 0) this.setError("Error opening file.");
+            else if (typeof result === "number") this.setError("");
+            return result;
         }) as ThunkImplementation;
 
         // в”Ђв”Ђ BinkDoFrame(HBINK) в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
@@ -2391,13 +2417,7 @@ export class BinkW32 implements IModule {
             return 0;
         };
         // Returns a char*, never NULL: callers strlen() it to ask whether anything went wrong.
-        this.exports["_BinkGetError@0"] = (_ctx, _mem, _args) => {
-            if (!this.errorPtr) {
-                const ptr = this.process.memory.alloc(256, "THUNK_DATA", "rw");
-                if (ptr && this.writeBytesChecked(ptr, new Uint8Array(256))) this.errorPtr = ptr;
-            }
-            return this.errorPtr;
-        };
+        this.exports["_BinkGetError@0"] = (_ctx, _mem, _args) => this.errorBuffer();
         // BinkService pumps native Bink's background I/O; our engine needs no pumping.
         this.exports["_BinkService@4"]       = (_ctx, _mem, _args) => 0;
         this.exports["_BinkLogoAddress@0"]   = (_ctx, _mem, _args) => 0;

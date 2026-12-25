@@ -530,13 +530,13 @@ a short rendering sample or a successful menu launch covers only that step.
 ## Pharaoh
 
 Checked 2026-12-25 with the GOG offline installer (2.1.0.15) converted by
-`tools/gog-to-wgb.ts`, in a cloud container with software WebGL2 and no GPU. The intro movies
-play, then the main menu, a new family, the first campaign mission (Nubt), housing, Save game,
-and Load saved game in a fresh worker. The menu held 20 fps and the city ran at about 20 to
-31 fps. `tools/harness/regression/pharaoh-single-player.harness.ts` re-checks that path; its
-header says how to prepare the bundle. Not covered: later missions, the Cleopatra campaign,
-the mission editor, and audio quality. `mss32!_AIL_set_sample_reverb` is still unimplemented.
-The game has no multiplayer.
+`tools/gog-to-wgb.ts`, in a cloud container with software WebGL2 and no GPU, on the default
+WWT Fast CPU mode. `tools/harness/regression/pharaoh-single-player.harness.ts` re-checks the
+main menu, a new family, the first campaign mission (Nubt), housing, Save game, and Load saved
+game in a fresh worker, with the intro movies skipped. Checked by hand only: the intro movies
+play, and the menu held 20 fps while the city ran at about 20 to 31 fps. Not covered: later
+missions, the Cleopatra campaign, the mission editor, and audio quality.
+`mss32!_AIL_set_sample_reverb` is still unimplemented. The game has no multiplayer.
 
 ## Reporting compatibility
 

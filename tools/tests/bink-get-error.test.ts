@@ -22,3 +22,21 @@ test("BinkGetError returns one stable pointer to an empty string, never NULL", (
         write.mockRestore();
     }
 });
+
+test("BinkGetError describes a failed BinkOpen", async () => {
+    const mem = new Uint8Array(1024);
+    const module = new BinkW32();
+    module.initialize({ memory: { alloc: () => 256 } } as never);
+    Object.assign(module, { getMemory: () => mem, ensureLayout: async () => {} });
+    const write = spyOn(Mem, "writeBytes").mockImplementation((addr: number, bytes: Uint8Array) => {
+        mem.set(bytes, addr);
+        return bytes.length;
+    });
+    try {
+        expect(await module.exports["_BinkOpen@8"]({} as never, mem, [0, 0])).toBe(0);
+        const ptr = module.exports["_BinkGetError@0"]({} as never, mem, []) as number;
+        expect(mem[ptr]).not.toBe(0);
+    } finally {
+        write.mockRestore();
+    }
+});
