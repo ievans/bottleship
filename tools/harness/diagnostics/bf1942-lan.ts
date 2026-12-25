@@ -5,9 +5,16 @@
  *
  *   BF_WGB=/path/to/bf1942.wgb bun tools/harness/diagnostics/bf1942-lan.ts
  *
- * BS_WGB_ROOTS must cover the bundle. Without a GPU, point BS_CHROME_PATH at a wrapper that adds
- * `--enable-unsafe-swiftshader --use-angle=swiftshader` and no WebGPU flags: the app then falls
- * back to WebGL2, which software-renders an order of magnitude faster than software WebGPU.
+ * BS_WGB_ROOTS must cover the bundle. Without a GPU, use Mesa's multi-threaded software GL on a
+ * virtual display (needs Xvfb and Mesa; adjust the sandbox flag to the host):
+ *
+ *   BS_CHROME_FLAGS="--no-sandbox --use-gl=angle --use-angle=gl --ignore-gpu-blocklist \
+ *     --disable-background-networking --disable-component-update" \
+ *     xvfb-run -a -s "-screen 0 1600x1200x24" bun tools/harness/diagnostics/bf1942-lan.ts
+ *
+ * The app finds no WebGPU there and falls back to WebGL2. In a match this is about twice the
+ * frame rate of headless SwiftShader with two clients, and more than three times with one.
+ *
  * Screenshots and timings go to a fresh logs/bf1942-lan-* directory.
  *
  * BF_SHOOT=1 then has each player find and shoot the other. It is not reliable yet: a spawn point
