@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/ievans/bottleship/compare/v0.10.1...v0.11.0) (2026-12-26)
+
+
+### Features
+
+* **deploy:** use a picture beside a bundle as its library cover ([#200](https://github.com/ievans/bottleship/issues/200)) ([dcc2369](https://github.com/ievans/bottleship/commit/dcc236904d940d240cb32dde4687d5e1293d54e8))
+
 ## [0.10.1](https://github.com/ievans/bottleship/compare/v0.10.0...v0.10.1) (2026-12-26)
 
 
