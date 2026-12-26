@@ -7,6 +7,8 @@ import type { GameEntry } from "./library/GameSelectScreen";
 
 interface GamesCatalogFileEntry extends GameEntry {
     enabled?: boolean;
+    /** A game this site does not host: listed only by a server that finds the player's bundle. */
+    ownCopy?: boolean;
 }
 
 let cached: GameEntry[] | null = null;
@@ -16,7 +18,7 @@ export async function loadGamesCatalog(): Promise<GameEntry[]> {
     try {
         const resp = await fetch("/games-catalog.json");
         const entries: GamesCatalogFileEntry[] = resp.ok ? await resp.json() : [];
-        cached = entries.filter((g) => g.enabled !== false);
+        cached = entries.filter((g) => g.enabled !== false && !g.ownCopy);
     } catch {
         cached = [];
     }

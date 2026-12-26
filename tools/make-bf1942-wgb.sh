@@ -2,14 +2,17 @@
 # Turn Battlefield 1942 disc images into a .wgb. Run from a BottleShip checkout after
 # `bun install --frozen-lockfile`. Follows docs/battlefield-1942.md without the 1.61b patch.
 #
-#   bash tools/make-bf1942-wgb.sh <iso-dir> <compat.zip> <out.wgb>
+#   bash tools/make-bf1942-wgb.sh <iso-dir> <compat.zip> <out-dir | out.wgb>
 #
+# Given a folder, the bundle is written as bf1942.wgb, the name the game library looks for.
 # Disc names can be overridden with CD1=, CD2=, RTR=, SW= (full paths).
 # Expansions are included only if their image exists. Nothing here uses the network.
 set -euo pipefail
 
-[ $# -eq 3 ] || { sed -n '2,9p' "$0"; exit 1; }
+[ $# -eq 3 ] || { sed -n '2,10p' "$0"; exit 1; }
 ISO_DIR=$1 COMPAT_ZIP=$2 OUT=$3
+case $OUT in *.wgb) ;; *) OUT=${OUT%/}/bf1942.wgb ;; esac
+[ "$(basename "$OUT")" = bf1942.wgb ] || echo "Note: the library only titles this game when the file is named bf1942.wgb" >&2
 CD1=${CD1:-$ISO_DIR/Battlefield 1942 (CD 1).iso}
 CD2=${CD2:-$ISO_DIR/Battlefield 1942 (CD 2).iso}
 RTR=${RTR:-$ISO_DIR/Battlefield 1942 - Road to Rome.iso}

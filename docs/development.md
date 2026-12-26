@@ -73,7 +73,9 @@ box art ships — useful for a private stand that should not expose the public l
 
 To run a release instead, use the image CI publishes from the `Dockerfile` for each one,
 `ghcr.io/ievans/bottleship:<version>` for amd64 and arm64. It serves the full build, with the
-bundles mounted at `/apps`.
+bundles mounted at `/apps`. The library shows only the games whose `.wgb` is in that folder. A file
+with its [canonical name](wgb-names.md) (`bf1942.wgb`, for example) gets that game's title; any
+other `.wgb` is listed under its file name.
 
 A catalog entry can also set `"preload": true` (stand config: per game, or once for all of them):
 the bundle is downloaded to OPFS before the game starts instead of being streamed on demand.

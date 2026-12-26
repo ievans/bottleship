@@ -134,3 +134,33 @@ describe("/apps", () => {
         expect(await new Response(proc.stderr).text()).toContain("does not exist or cannot be read");
     });
 });
+
+describe("/games-catalog.json", () => {
+    test("keeps the catalog entries whose bundle is present and adds the bundles it does not name", async () => {
+        const inDist = path.join(dist, "games-catalog.json");
+        writeFileSync(inDist, JSON.stringify([
+            { id: "here", name: "Here", wgbUrl: `/apps/ok.${"a".repeat(64)}.wgb?rev=1`, ownCopy: true },
+            { id: "gone", name: "Gone", wgbUrl: "/apps/gone.wgb" },
+            { id: "remote", name: "Remote", wgbUrl: "https://example.invalid/x.wgb" },
+        ]));
+        writeFileSync(path.join(apps, "my_game.wgb"), "x");
+        const { base } = await start();
+        try {
+            const list = (await (await fetch(base + "/games-catalog.json")).json()) as { id: string; name: string; ownCopy?: boolean }[];
+            expect(list.map((g) => g.id)).toEqual(["here", "remote", ...(canSymlink ? ["alias"] : []), "my_game"]);
+            expect(list[0]!.ownCopy).toBeUndefined();
+            expect(list.at(-1)!.name).toBe("my game");
+        } finally { rmSync(inDist, { force: true }); rmSync(path.join(apps, "my_game.wgb"), { force: true }); }
+    });
+});
+
+describe("canonical bundle names", () => {
+    test("docs/wgb-names.md lists every catalog bundle", async () => {
+        const repo = path.resolve(import.meta.dir, "../..");
+        const doc = await Bun.file(path.join(repo, "docs/wgb-names.md")).text();
+        const catalog = (await Bun.file(path.join(repo, "public/games-catalog.json")).json()) as { wgbUrl: string }[];
+        const names = catalog.filter((g) => g.wgbUrl.startsWith("/apps/"))
+            .map((g) => g.wgbUrl.slice("/apps/".length).split("?")[0]!.replace(/\.[a-f0-9]{64}(?=\.wgb$)/, ""));
+        expect([...doc.matchAll(/`([^`]+\.wgb)` \|$/gm)].map((m) => m[1])).toEqual(names);
+    });
+});

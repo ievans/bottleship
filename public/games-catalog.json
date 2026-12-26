@@ -614,5 +614,17 @@
     "genre": "Simulation",
     "gogUrl": "https://www.gog.com/en/game/rollercoaster_tycoon_deluxe",
     "enabled": true
+  },
+  {
+    "id": "bf1942",
+    "name": "Battlefield 1942",
+    "subtitle": "Your own copy",
+    "wgbUrl": "/apps/bf1942.wgb",
+    "coverUrl": "",
+    "description": "WWII combined-arms multiplayer. Build the bundle from your discs: docs/battlefield-1942.md.",
+    "year": "2002",
+    "genre": "FPS",
+    "ownCopy": true,
+    "enabled": true
   }
 ]
