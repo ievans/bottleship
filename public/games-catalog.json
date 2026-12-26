@@ -580,6 +580,18 @@
     "enabled": true
   },
   {
+    "id": "pharaoh-gold",
+    "name": "Pharaoh",
+    "subtitle": "Gold",
+    "wgbUrl": "/apps/external-wgb/pharaoh-gold.wgb",
+    "coverUrl": "/covers/pharaoh-box.jpg",
+    "description": "Build cities along the Nile and raise monuments for your dynasty, with the Cleopatra expansion's campaigns.",
+    "year": "1999",
+    "genre": "City Builder",
+    "gogUrl": "https://www.gog.com/en/game/pharaoh_cleopatra",
+    "enabled": true
+  },
+  {
     "id": "simcity-3000-unlimited",
     "name": "SimCity 3000",
     "subtitle": "Unlimited",

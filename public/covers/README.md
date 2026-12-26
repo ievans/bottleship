@@ -51,5 +51,6 @@ Sources for the demo covers added in October 2026:
 | `close-combat-2-box.jpg` | Close Combat 2: A Bridge Too Far (GOG edition) | [GOG store vertical cover](https://www.gog.com/en/game/close_combat_2_a_bridge_too_far) |
 | `simcity-3000-unlimited-box.jpg` | SimCity 3000 Unlimited (GOG edition) | [GOG store vertical cover](https://www.gog.com/en/game/simcity_3000) |
 | `rollercoaster-tycoon-deluxe-box.jpg` | RollerCoaster Tycoon Deluxe (GOG edition) | [GOG store vertical cover](https://www.gog.com/en/game/rollercoaster_tycoon_deluxe) |
+| `pharaoh-box.jpg` | Pharaoh + Cleopatra (GOG edition) | [GOG store vertical cover](https://www.gog.com/en/game/pharaoh_cleopatra) |
 
 Artwork remains copyright of its respective owners.
