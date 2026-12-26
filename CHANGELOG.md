@@ -1,5 +1,76 @@
 # Changelog
 
+## [0.10.0](https://github.com/ievans/bottleship/compare/v0.9.4...v0.10.0) (2026-12-26)
+
+
+### Features
+
+* **kernel32:** implement WritePrivateProfileSection ([11a3d9f](https://github.com/ievans/bottleship/commit/11a3d9f87818f173388df7c7ef02fdf30aa05435))
+* **library:** add Pharaoh with its GOG cover, and require cover art for a working game ([#195](https://github.com/ievans/bottleship/issues/195)) ([77f0f96](https://github.com/ievans/bottleship/commit/77f0f9632854840c198fb3fbdbdc20b0ced014d2))
+
+
+### Bug Fixes
+
+* **audio:** keep what the guest asks of a sound that has yet to start ([1ec6845](https://github.com/ievans/bottleship/commit/1ec68450652215d7eb512955b3d1bde25d1505ff))
+* **audio:** keep what the guest asks of a sound that has yet to start ([fb0b5c2](https://github.com/ievans/bottleship/commit/fb0b5c27d801b34e07f736fd39e8a35f67dda41b))
+* **audio:** stop looping stale sound while the host holds the guest ([aeb58fc](https://github.com/ievans/bottleship/commit/aeb58fc8d174fc91c5ecbf6ee147f9a8904de33d))
+* **audio:** stop looping stale sound while the host holds the guest ([2a1ed83](https://github.com/ievans/bottleship/commit/2a1ed830fa0f2bf01afec329ef63f1681c159e3a))
+* **d3d9:** count occlusion samples at the render target's size ([bc4f2f8](https://github.com/ievans/bottleship/commit/bc4f2f8c0ab8f697654eb64b6afe3a13e6df83ec))
+* **d3d9:** count occlusion samples at the render target's size ([dfaf99d](https://github.com/ievans/bottleship/commit/dfaf99da2f136964efb7be2a2a8aa1faf5415987)), closes [#332](https://github.com/ievans/bottleship/issues/332)
+* **ddraw:** change resolution the way Windows does ([b155ed9](https://github.com/ievans/bottleship/commit/b155ed9ec602bc9d2b5b6a94b190ad23e27f88cf))
+* **ddraw:** follow Windows when a game recreates DirectDraw to change resolution ([509247d](https://github.com/ievans/bottleship/commit/509247d2f4b682c748fabfc86c58b53e698bc9e8))
+* **dinput:** honor custom object offsets in state and buffered input ([ba5a914](https://github.com/ievans/bottleship/commit/ba5a914ff8f1ffb04ecd49cb350e57a85fd6ca9f))
+* get Pharaoh playing (Bink/Smack failures, mode-set WM_SIZE) ([866aa9d](https://github.com/ievans/bottleship/commit/866aa9d652c0b9e6d22220523626b89cf2c9fcc5))
+* **harness:** label audio captures with the context's real sample rate ([252a438](https://github.com/ievans/bottleship/commit/252a43852bc1cd9701ee3128f27d2685b0e613d9))
+* **harness:** label audio captures with the real sample rate; record Pharaoh audio and Cleopatra checks ([1f15c13](https://github.com/ievans/bottleship/commit/1f15c131a53b8b5f32ec37d3fd7da129c1123dd6))
+* **kernel32:** drop the parsed INI when its file changes ([c529ab2](https://github.com/ievans/bottleship/commit/c529ab2c9f3071155d0ead6172a9ab63f62fd2de))
+* **kernel32:** INI enumerations return names as the file spells them ([16170c5](https://github.com/ievans/bottleship/commit/16170c578ccd673b362d422ab692546c34d800ff))
+* **kernel32:** INI section names, section writes and stale INI reads ([cf9364a](https://github.com/ievans/bottleship/commit/cf9364a13d3163c8b5c4860c34807dd899844911))
+* **launch:** show the inlining pass instead of a stopped progress bar ([46f50f1](https://github.com/ievans/bottleship/commit/46f50f1fe09a14e6de3d48deea79384be8f0ae0d))
+* **launch:** show the inlining pass instead of a stopped progress bar ([0856a63](https://github.com/ievans/bottleship/commit/0856a6339f810c941d0b9bc953f4540b0215211b))
+* **mss32:** bound legacy application-slot migration ([4719ffe](https://github.com/ievans/bottleship/commit/4719ffe7f5a66e4cea234f8b5a12637730260949))
+* **mss32:** preserve application sample slots across reinitialization ([e9084b9](https://github.com/ievans/bottleship/commit/e9084b998c16ad51c547e086ea4b914b0e1a3dea))
+* **opengl:** decode mask GLboolean arguments as unsigned bytes ([260751e](https://github.com/ievans/bottleship/commit/260751e2d6c41a41fd718768ec843e10367a8599))
+* **pharaoh:** address review of [#193](https://github.com/ievans/bottleship/issues/193) ([65f2136](https://github.com/ievans/bottleship/commit/65f213662893ce4b126fdf4666fd896034f707e3))
+* **pharaoh:** intro videos, mode-set WM_SIZE and Bink/Smack failure contracts ([d191098](https://github.com/ievans/bottleship/commit/d19109886b4ef9980d4277fc51b46c623e255133))
+* **winmm:** play MP3 and WAV files opened through MCI ([8f2d0ec](https://github.com/ievans/bottleship/commit/8f2d0ec4e1e863241523b3a15f8f70656a0d94df))
+* **winmm:** play MP3 and WAV files opened through MCI ([26aab07](https://github.com/ievans/bottleship/commit/26aab07da5f70b1e14ff1116845256a8790b7850))
+* **winsock:** report unknown names in the offline namespace as WSAHOST_NOT_FOUND ([500d350](https://github.com/ievans/bottleship/commit/500d3509c332dd6fe494b8a8e3babbe5db7577c5))
+* **winsock:** report unknown offline names without masking network errors ([66cda40](https://github.com/ievans/bottleship/commit/66cda40257f06d74ace71deb6a2d7a0e13dd361c))
+
+
+### Performance Improvements
+
+* answer narrow string calls in Wasm and return DLLs to their bases ([bec603a](https://github.com/ievans/bottleship/commit/bec603ae2c852f5fe567abb1f13ee9659385aabc))
+* answer narrow string calls in Wasm and return DLLs to their bases ([c273e3b](https://github.com/ievans/bottleship/commit/c273e3bc4ab1289a6b0191ff4ae4008abe68ece4))
+* **d3d9:** answer the per-pass D3D9 calls off the slow dispatch path ([5e38e14](https://github.com/ievans/bottleship/commit/5e38e1413425f66f77cf08837e13eb45721d570d))
+* **d3d9:** answer the per-pass D3D9 calls off the slow dispatch path ([493e83e](https://github.com/ievans/bottleship/commit/493e83e5828c28299049810310f3a45c71df4876))
+* **d3d9:** bind varying SM3 pixel sampler LOD bias per draw ([cd6a5a4](https://github.com/ievans/bottleship/commit/cd6a5a42059e4ddd44ae7ff6d15663fe0ff80ecc))
+* **d3d9:** build the MegaBatch pipeline variant for the first run that needs it ([4ba9c62](https://github.com/ievans/bottleship/commit/4ba9c623094cbdcec1171ef7a5dfab7e6b2d6ba7))
+* **d3d9:** build the MegaBatch pipeline variant for the first run that needs it ([c992d97](https://github.com/ievans/bottleship/commit/c992d97c09cb84f99167b12a184ef3f9fccd9d98))
+* **d3d9:** build the pipelines of a pass side by side in the render worker ([7d07b4b](https://github.com/ievans/bottleship/commit/7d07b4ba0f62d83b406988ce267523d5c1adc8b2))
+* **d3d9:** build the pipelines of a pass side by side in the render worker ([6b70889](https://github.com/ievans/bottleship/commit/6b70889fc13307b15b7d3e560c42cbf9705031cf))
+* **d3d:** answer NOOVERWRITE buffer locks in guest code ([aabbaaf](https://github.com/ievans/bottleship/commit/aabbaafe6941a735cb235bcc29eef9626de4f9d8))
+* **d3d:** answer NOOVERWRITE buffer locks in guest code ([8e0e1ae](https://github.com/ievans/bottleship/commit/8e0e1ae8e6aa0c86cd9e648eebad08850e0fecba))
+* **memory:** find a blocking region through the index and report a full bucket once ([f48ddc5](https://github.com/ievans/bottleship/commit/f48ddc532bdc8af0e232c48c326fbd6511716bfa))
+* **memory:** find a blocking region through the index and report a full bucket once ([3d825ea](https://github.com/ievans/bottleship/commit/3d825ea69090f1b8cd1395e7fb281f0262b04875))
+* **wwt:** choose the threads of a PE translation from the host and the file ([fd42679](https://github.com/ievans/bottleship/commit/fd42679fbfe9848bd44769e87aa90b5f44f9e12b))
+* **wwt:** free the memory of a threaded translation at its end ([036aea8](https://github.com/ievans/bottleship/commit/036aea848d8a9bbab1ce66f175a8121a738a1e21))
+* **wwt:** keep loops that rewrite themselves in the interpreter ([4cc4e25](https://github.com/ievans/bottleship/commit/4cc4e250f40a5819a390a5e1c7e4de16359bb5de))
+* **wwt:** keep loops that rewrite themselves in the interpreter ([979c90d](https://github.com/ievans/bottleship/commit/979c90d7c3c6447374238345a35f65a3e678a649))
+* **wwt:** leave the growth of the compiler's heap to its own allocator ([2b272bc](https://github.com/ievans/bottleship/commit/2b272bce3dd61101239cebc0a4ea44936d4dabe5))
+* **wwt:** let several workers share one PE translation ([b0c8db2](https://github.com/ievans/bottleship/commit/b0c8db20f4ecd0129c65d0946691028d8a3363dc))
+* **wwt:** ship the compiler with threads ([77af957](https://github.com/ievans/bottleship/commit/77af957ebb0d880b47b46170f4085197f7253dc2))
+* **wwt:** smaller translated code ([7f98074](https://github.com/ievans/bottleship/commit/7f9807468409fe853cc07d322bed4cf33bf1daa5))
+* **wwt:** smaller translated code, and faster x87 code ([223124e](https://github.com/ievans/bottleship/commit/223124e5ba5e370c552e74ba7fcf1540bf8f0a72))
+* **wwt:** translate a PE on several threads where the browser allows it ([16cea65](https://github.com/ievans/bottleship/commit/16cea6587a6f31acc70c94aa30ec8d7838f9aad6))
+* **wwt:** translate again on one thread when threads fail ([1d447fa](https://github.com/ievans/bottleship/commit/1d447fa54dfe9421694f2ae4c3ca06aa5b038c67))
+* **wwt:** translate on one thread on iPhones and iPads ([db0ab50](https://github.com/ievans/bottleship/commit/db0ab503f8493fec62b4fc4e1d6b53e694624dfa))
+* **wwt:** translate PE images on several threads ([57bcc80](https://github.com/ievans/bottleship/commit/57bcc80ad83be3ee40126f63ea6ecc6042baa3cb))
+* **wwt:** translate PE images several times faster, with less memory ([9a7e58e](https://github.com/ievans/bottleship/commit/9a7e58ec2fb22e5f74eb839594507c4d0a7abcd9))
+* **wwt:** translate the functions of a PE image one by one ([e870347](https://github.com/ievans/bottleship/commit/e870347449568423e24fd945b53f4d3726fc4efa))
+* **wwt:** translate the functions of a PE image one by one ([43bb8e1](https://github.com/ievans/bottleship/commit/43bb8e10ba5a1f9e4e541d062bb239ae5c3795db))
+
 ## [0.9.4](https://github.com/ievans/bottleship/compare/v0.9.3...v0.9.4) (2026-12-12)
 
 
