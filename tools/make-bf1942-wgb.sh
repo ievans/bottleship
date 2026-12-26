@@ -21,6 +21,7 @@ for f in "$CD1" "$CD2" "$COMPAT_ZIP"; do
 done
 echo "684af63a5db2a0f03396a341ec49d5aaf86d5dd99f4978b3eb1925f3c9108592  $COMPAT_ZIP" | sha256sum -c
 
+mkdir -p -- "$(dirname "$OUT")"
 work=$(mktemp -d "$(dirname "$OUT")/bf1942-work.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 game=$work/game

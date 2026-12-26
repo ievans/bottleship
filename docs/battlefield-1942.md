@@ -38,7 +38,7 @@ both official expansions, and the Desert Combat and Galactic Conquest mods.
 
 [`tools/make-bf1942-wgb.sh`](../tools/make-bf1942-wgb.sh) does the staging and packing below in one
 step on Linux, without the official patch: `bash tools/make-bf1942-wgb.sh <iso-dir>
-<compat.zip> <out.wgb>`. It has not yet been run end to end on real disc images.
+<compat.zip> <out.wgb>`.
 
 Run the following in Bash from a BottleShip checkout after `bun install`. This path was
 tested on a case-insensitive macOS filesystem. Set `ISO_DIR` to the directory containing
