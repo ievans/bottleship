@@ -1,17 +1,17 @@
 import React from "react";
 import { Button, Hint, SettingsRow, SettingsSection } from "../ui";
-import { defaultServerUrl, normalizeNetworkConfig, networkInviteUrl } from "../network-config";
+import { defaultLanServer, defaultServerUrl, normalizeNetworkConfig, networkInviteUrl } from "../network-config";
 import type { SettingsDrawerProps } from "./types";
 
 export default function SettingsNetworkSection({
   network, networkStatus, onNetworkChange,
 }: SettingsDrawerProps): React.ReactElement {
-  const [serverUrl, setServerUrl] = React.useState(network?.serverUrl ?? defaultServerUrl(window.location.origin));
+  const [serverUrl, setServerUrl] = React.useState(network?.serverUrl ?? (defaultLanServer() || defaultServerUrl(window.location.origin)));
   const [room, setRoom] = React.useState(network?.room ?? "");
   const [invite, setInvite] = React.useState(network?.invite ?? "");
   const [error, setError] = React.useState("");
   React.useEffect(() => {
-    setServerUrl(network?.serverUrl ?? defaultServerUrl(window.location.origin));
+    setServerUrl(network?.serverUrl ?? (defaultLanServer() || defaultServerUrl(window.location.origin)));
     setRoom(network?.room ?? "");
     setInvite(network?.invite ?? "");
   }, [network]);

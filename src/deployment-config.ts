@@ -17,6 +17,8 @@ export interface DeploymentConfig {
     /** Shown instead of the app when the browser is not on the list. */
     blockedMessage?: string;
     soundFonts?: string[];
+    /** Relay offered to players who have not chosen one (deploy/server.ts: BS_LAN_SERVER). */
+    lanServer?: string;
 }
 
 let cached: DeploymentConfig | null = null;

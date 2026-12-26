@@ -194,3 +194,22 @@ describe("catalog covers", () => {
         expect(missing).toEqual([]);
     });
 });
+
+describe("BS_LAN_SERVER", () => {
+    test("is added to deployment.json and allowed by the CSP", async () => {
+        const inDist = path.join(dist, "deployment.json");
+        writeFileSync(inDist, JSON.stringify({ soundFonts: ["/a.sf3"] }));
+        try {
+            const { base } = await start({ BS_LAN_SERVER: "http://localhost:9001/", BS_CSP_MODE: "enforce" });
+            const r = await fetch(base + "/deployment.json");
+            expect(await r.json()).toEqual({ soundFonts: ["/a.sf3"], lanServer: "http://localhost:9001" });
+            expect(r.headers.get("content-security-policy")).toContain("connect-src 'self' http://localhost:9001 ws://localhost:9001;");
+        } finally { rmSync(inDist, { force: true }); }
+    });
+    test("anything but a bare http(s) address stops the server", async () => {
+        for (const value of ["localhost:9001", "http://user:pw@host", "http://host/path", "ws://host"]) {
+            const proc = Bun.spawn(["bun", SERVER], { env: { ...process.env, PORT: String(nextPort++), BS_DIST_DIR: dist, BS_APPS_DIR: apps, BS_LAN_SERVER: value }, stdout: "ignore", stderr: "ignore" });
+            expect(await proc.exited).toBe(1);
+        }
+    });
+});
