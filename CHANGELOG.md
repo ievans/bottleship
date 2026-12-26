@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/ievans/bottleship/compare/v0.10.0...v0.10.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deploy:** show only the games whose bundle is in the apps folder ([#198](https://github.com/ievans/bottleship/issues/198)) ([50bc4a3](https://github.com/ievans/bottleship/commit/50bc4a3680dde42864345c83988fdddd012c22b5))
+
 ## [0.10.0](https://github.com/ievans/bottleship/compare/v0.9.4...v0.10.0) (2026-12-26)
 
 
