@@ -297,4 +297,31 @@ describe('DirectDraw mode sets', () => {
             expect(returnFromAll()).toBe(DD_OK);
         });
     }
+
+    test('entering fullscreen covers the screen in the current mode and sends WM_SIZE', () => {
+        const own = mkWindow();
+        ddCtx.display.width = 1024;
+        ddCtx.display.height = 768;
+        const result = thunk('IDirectDraw7_SetCooperativeLevel', [0x100, own, 0x11]) as { stackCleanup?: number };
+        expect(result.stackCleanup).toBe(12);
+        expect(invoked.map((c) => c.args)).toEqual([[own, WM_SIZE, 0, ((768 << 16) | 1024) >>> 0]]);
+        expect(returnFromAll()).toBe(DD_OK);
+    });
+
+    for (const name of ['IDirectDraw_Release', 'IDirectDraw2_Release', 'IDirectDraw4_Release', 'IDirectDraw7_Release']) {
+        test(`${name} of the last object in exclusive mode restores the desktop mode`, () => {
+            const own = mkWindow();
+            const provider = (ddCtx as unknown as { resourceProvider: { getComObjectByAddress: () => unknown } }).resourceProvider;
+            provider.getComObjectByAddress = () => ({ release: () => 0 });
+            ddCtx.cooperative = { hwnd: own, exclusive: true, flags: 0x11 };
+            ddCtx.display.width = 800;
+            ddCtx.display.height = 600;
+            const result = thunk(name, [0x100]) as { stackCleanup?: number };
+            expect(result.stackCleanup).toBe(4);
+            expect(ddCtx.display).toMatchObject({ width: 640, height: 480 });
+            expect(ddCtx.cooperative.exclusive).toBe(false);
+            expect(invoked.map((c) => c.args.slice(0, 2))).toEqual([[own, WM_DISPLAYCHANGE]]);
+            expect(returnFromAll()).toBe(0);
+        });
+    }
 });
