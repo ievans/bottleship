@@ -180,3 +180,15 @@ describe("canonical bundle names", () => {
         expect([...doc.matchAll(/`([^`]+\.wgb)` \|$/gm)].map((m) => m[1])).toEqual(names);
     });
 });
+
+describe("catalog covers", () => {
+    test("every built-in game has a cover image in public/", async () => {
+        const publicDir = path.resolve(import.meta.dir, "../../public");
+        const catalog = (await Bun.file(path.join(publicDir, "games-catalog.json")).json()) as { id: string; coverUrl?: string }[];
+        const missing: string[] = [];
+        for (const game of catalog) {
+            if (!game.coverUrl || !await Bun.file(path.join(publicDir, game.coverUrl)).exists()) missing.push(game.id);
+        }
+        expect(missing).toEqual([]);
+    });
+});

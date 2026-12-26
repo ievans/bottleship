@@ -620,7 +620,7 @@
     "name": "Battlefield 1942",
     "subtitle": "Your own copy",
     "wgbUrl": "/apps/bf1942.wgb",
-    "coverUrl": "",
+    "coverUrl": "/covers/battlefield-1942-box.jpg",
     "description": "WWII combined-arms multiplayer. Build the bundle from your discs: docs/battlefield-1942.md.",
     "year": "2002",
     "genre": "FPS",
