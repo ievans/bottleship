@@ -1,0 +1,49 @@
+{
+  "fetchSites": {
+    "Dockerfile.dev": {
+      "count": 1,
+      "why": "apt-get from a dated snapshot.debian.org (signed indexes)"
+    },
+    "tools/build-ffmpeg-decoder/Dockerfile": {
+      "count": 1,
+      "why": "FFmpeg at the commit in downloads.json"
+    },
+    "tools/build-ffmpeg-decoder/build.sh": {
+      "count": 1,
+      "why": "FFmpeg at the commit in downloads.json, checked with rev-parse"
+    },
+    "tools/supply-chain/fetch.sh": {
+      "count": 1,
+      "why": "sha256 checked against downloads.json"
+    },
+    "tools/build-wasm/release.ts": {
+      "count": 1,
+      "why": "our own release; only files matching wasm.lock.json are installed"
+    },
+    "tools/fetch-reference-headers.ts": {
+      "count": 1,
+      "why": "ReactOS headers at a pinned commit"
+    },
+    "tools/bench-v86/fetch-images.mjs": {
+      "count": 1,
+      "why": "NOT PINNED: benchmark guest images from i.copy.sh, data run only inside the emulator"
+    },
+    "tools/generate-game-catalog.py": {
+      "count": 2,
+      "why": "NOT PINNED: store metadata and cover images, data only"
+    },
+    "tools/lan-conformance/compare-lan-servers.ts": {
+      "count": 3,
+      "why": "requests to the local server under test"
+    },
+    "tools/remote-bridge.ts": {
+      "count": 1,
+      "why": "its own server handler; no download"
+    }
+  },
+  "egress": {
+    "docker-compose.dev.yml#forward": "publishes the dev port on loopback; NAT is off and it runs only tools/dev-forward.ts",
+    "docker-compose.egress.yml#claude": "opt-in overlay: Claude Code needs the Anthropic API",
+    "deploy/lan/docker-compose.turn.yml#coturn": "opt-in overlay: a TURN server relays media to players"
+  }
+}

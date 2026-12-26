@@ -1,0 +1,8 @@
+# Opting in to outbound network access for the claude container, which holds API/GitHub tokens
+# and needs the Anthropic API. Add it with a second -f (see docker-compose.dev.yml).
+services:
+  claude:
+    networks: [internal, egress]
+
+networks:
+  egress: {}

@@ -46,31 +46,28 @@ jobs:
 
       # build.ts is run directly (no node_modules import outside node builtins + its own
       # sibling file) — just the bun binary on PATH, no `bun install` needed here.
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
+      - uses: ./.github/actions/setup-bun
 
-      - name: Install clang 18.1.8 (apt.llvm.org)
-        run: |
-          wget -qO llvm.sh https://apt.llvm.org/llvm.sh
-          sudo bash llvm.sh 18
-          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+      - name: Dependency pins and cooldown
+        run: bun tools/validate-dependency-pins.ts
 
-      - run: rustup toolchain install
+      - uses: ./.github/actions/setup-clang
 
       # The WWT compiler has its own pin (tools/build-wwt-cpu/README.md).
-      - run: rustup toolchain install 1.99.0 --profile minimal --target wasm32-unknown-unknown --component rust-src
+      - uses: ./.github/actions/setup-rust
+        with:
+          wwt: true
 
       - name: Cache wasm-bindgen CLI
         id: wasm-bindgen-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cargo/bin/wasm-bindgen
-          key: wasm-bindgen-cli-${{ env.WASM_BINDGEN_VERSION }}-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+          key: wasm-bindgen-cli-${{ env.WASM_BINDGEN_VERSION }}-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'tools/supply-chain/downloads.json') }}
 
       - name: Install wasm-bindgen CLI
         if: steps.wasm-bindgen-cache.outputs.cache-hit != 'true'
-        run: cargo install wasm-bindgen-cli --locked --version ${{ env.WASM_BINDGEN_VERSION }}
+        run: tools/supply-chain/cargo-install.sh wasm-bindgen-cli
 
       # CI builds what it publishes, so it must never download its own release. Explicit targets:
       # video-decoder is the Linux/Docker job's job, not this one.
@@ -117,9 +114,11 @@ jobs:
           # falls back to asking for the bare SHA and the server refuses it ("not our ref").
           fetch-depth: 0
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
+      - uses: ./.github/actions/setup-bun
+
+      # Before anything is installed, so an unpinned or too-new dependency is never executed here.
+      - name: Dependency pins and cooldown
+        run: bun tools/validate-dependency-pins.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -147,11 +146,11 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cargo/bin/naga
-          key: naga-cli-${{ env.NAGA_VERSION }}-${{ runner.os }}
+          key: naga-cli-${{ env.NAGA_VERSION }}-${{ runner.os }}-${{ hashFiles('tools/supply-chain/downloads.json') }}
 
       - name: Install offline WGSL validator
         if: steps.naga-cache.outputs.cache-hit != 'true'
-        run: cargo install naga-cli --locked --version ${{ env.NAGA_VERSION }}
+        run: tools/supply-chain/cargo-install.sh naga-cli
 
       # THE canonical quality gate (CLAUDE.md §4) — the whole ordered list, not a subset.
       # Running the `gate` script rather than re-listing the steps is what keeps this file
@@ -254,7 +253,11 @@ jobs:
 
       # arm64 is cross-built under emulation; the Dockerfile keeps the frontend build native.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+        with:
+          image: tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
@@ -293,9 +296,7 @@ jobs:
           # validate-jit-exports reads the submodule history; shallow, it passes vacuously.
           fetch-depth: 0
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
+      - uses: ./.github/actions/setup-bun
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -309,7 +310,7 @@ jobs:
 
   dedup-scan:
     name: Dedup / dead-export scan (advisory)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Advisory only — findings are triage input (release-triage §11.1), not a gate.
     continue-on-error: true
@@ -321,9 +322,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
+      - uses: ./.github/actions/setup-bun
 
       - name: Install dependencies
         run: bun install --frozen-lockfile

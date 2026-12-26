@@ -1,0 +1,12 @@
+name: Set up Bun
+description: Bun from the hash-pinned release in tools/supply-chain/downloads.json
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        repo="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        "$repo/tools/supply-chain/fetch.sh" bun-linux-x64 "$RUNNER_TEMP/bun.zip"
+        unzip -qo "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP/bun"
+        ln -sf bun "$RUNNER_TEMP/bun/bun-linux-x64/bunx"
+        echo "$RUNNER_TEMP/bun/bun-linux-x64" >> "$GITHUB_PATH"
