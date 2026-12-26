@@ -23,6 +23,13 @@ export const NETWORK_CONSENT_KEY = "bottleship_network_consent_v1";
 /** The relay this deployment offers; empty means the dialog asks for one. */
 export const DEFAULT_LAN_SERVER: string = import.meta.env.VITE_LAN_SERVER ?? "";
 
+let lanServerDefault = DEFAULT_LAN_SERVER;
+export function defaultLanServer(): string { return lanServerDefault; }
+/** A deployment's relay (deployment.json) replaces the build's; absent keeps the build's. */
+export function setDeploymentLanServer(serverUrl: string | undefined): void {
+    lanServerDefault = serverUrl || DEFAULT_LAN_SERVER;
+}
+
 const ROOM_ADJECTIVES = ["quiet", "brave", "lucky", "sunny", "swift", "clever", "gentle", "bold", "merry", "calm",
     "bright", "jolly", "keen", "proud", "silver", "amber", "misty", "rusty", "salty", "windy"];
 const ROOM_ANIMALS = ["otter", "falcon", "badger", "heron", "walrus", "lynx", "marten", "puffin", "beaver", "gecko",
@@ -60,7 +67,7 @@ export function networkFromLink(search: string, hash = ""): boolean {
  * room but no server (a friend's room-only link) uses the default server.
  */
 export interface NetworkSuggestion { serverUrl: string; room: string; invite?: string; fromLink: boolean }
-export function networkSuggestion(search: string, hash: string, saved: NetworkConfig | null, defaultServer = DEFAULT_LAN_SERVER): NetworkSuggestion {
+export function networkSuggestion(search: string, hash: string, saved: NetworkConfig | null, defaultServer = defaultLanServer()): NetworkSuggestion {
     const params = new URLSearchParams(search);
     const fromLink = networkFromLink(search, hash);
     const room = params.get("room") ?? (fromLink ? "" : saved?.room ?? "");

@@ -43,7 +43,7 @@ import { getCachedGamepadMeta, initGamepadCache, readLiveGamepad, rescanGamepads
 import GameSelectScreen, { isDemoEntry, type GameEntry } from "../library/GameSelectScreen";
 import SettingsDrawer from "../settings/SettingsDrawer";
 import {
-  loadNetworkConfig, networkInviteUrl, networkConfigForStorage, NETWORK_SETTINGS_KEY, DEFAULT_LAN_SERVER, networkSuggestion, networkFromLink,
+  loadNetworkConfig, networkInviteUrl, networkConfigForStorage, NETWORK_SETTINGS_KEY, setDeploymentLanServer, networkSuggestion, networkFromLink,
   networkConsentAutoFromLocation, loadRememberedConsent, saveRememberedConsent, normalizeNetworkConfig, generateRoomName, publicLoadUrl,
   type NetworkConfig, type NetworkStatus, type RememberedConsent,
 } from "../network-config";
@@ -691,6 +691,7 @@ export default function App() {
       (cfg) => {
         if (cancelled) return;
         physicalKeysRef.current = cfg.keyMap === "physical";
+        setDeploymentLanServer(cfg.lanServer);
         setPolicyBlock(browserPolicyBlock(cfg, browserSupport.detectedBrowser));
       },
       () => { if (!cancelled) setPolicyBlock(null); },
@@ -3626,7 +3627,7 @@ export default function App() {
         <NetworkPanel
           key={consentRequest ? `request-${consentRequest.id}` : "panel"}
           mode={consentRequest ? "request" : "panel"}
-          suggestion={networkSuggestion(window.location.search, window.location.hash, network, DEFAULT_LAN_SERVER)}
+          suggestion={networkSuggestion(window.location.search, window.location.hash, network)}
           network={network}
           status={networkStatus}
           game={shareableGame}

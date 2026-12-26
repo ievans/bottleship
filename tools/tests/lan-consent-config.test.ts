@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
     buildFriendLink, DEFAULT_LAN_SERVER, generateRoomName, loadNetworkConfig, loadRememberedConsent, networkConfigFromLocation,
-    networkConsentAutoFromLocation, networkFromLink, networkSuggestion, NETWORK_CONSENT_KEY, normalizeNetworkConfig,
+    networkConsentAutoFromLocation, networkFromLink, networkSuggestion, setDeploymentLanServer, NETWORK_CONSENT_KEY, normalizeNetworkConfig,
     parseRoomInput, publicLoadUrl, saveRememberedConsent,
 } from "../../src/network-config";
 
@@ -9,6 +9,14 @@ const memoryStorage = () => { const data = new Map<string, string>(); return { g
 const config = { serverUrl: "https://lan.example.org", room: "quiet-otter-4821" };
 
 describe("network permission configuration", () => {
+    test("a deployment's relay is offered until the player has one of their own", () => {
+        setDeploymentLanServer("http://localhost:9001");
+        try {
+            expect(networkSuggestion("", "", null).serverUrl).toBe("http://localhost:9001");
+            expect(networkSuggestion("", "", { serverUrl: "https://mine.example", room: "r" }).serverUrl).toBe("https://mine.example");
+        } finally { setDeploymentLanServer(undefined); }
+        expect(networkSuggestion("", "", null).serverUrl).toBe(DEFAULT_LAN_SERVER);
+    });
     test("the default server comes from VITE_LAN_SERVER and is empty without it", () => {
         expect(DEFAULT_LAN_SERVER).toBe(process.env.VITE_LAN_SERVER ?? "");
     });

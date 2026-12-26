@@ -11,6 +11,8 @@ import { wgbEtag } from "./wgb-etag";
  *   BS_APPS_DIR    directory of .wgb bundles served at /apps/* — the self-hosted
  *                  equivalent of the R2 binding behind functions/apps/[[path]].ts.
  *                  Kept OUT of dist so the bundles are a separate mount/upload.
+ *   BS_LAN_SERVER  http(s) address of the multiplayer relay, as the players' browsers reach it.
+ *                  Offered by default in the app (added to /deployment.json) and allowed by the CSP.
  *   BS_AUTH_USER   enable HTTP Basic auth for the whole site when both are set
  *   BS_AUTH_PASS   (private stands). /healthz stays open for container probes.
  *   BS_AUTH_REALM  realm shown in the browser prompt (default "BottleShip")
@@ -44,6 +46,18 @@ async function resolveDir(dir: string): Promise<string> {
     }
 }
 const PORT = parseInt(process.env.PORT ?? "5173");
+const LAN_SERVER = process.env.BS_LAN_SERVER ? lanOrigin(process.env.BS_LAN_SERVER) : null;
+
+/** The same shape the client accepts: an origin, nothing after it, no credentials. */
+function lanOrigin(value: string): string {
+    const url = URL.canParse(value) ? new URL(value) : null;
+    if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password
+        || url.pathname !== "/" || url.search || url.hash) {
+        console.error(`BS_LAN_SERVER must be an http(s) address such as https://lan.example.org (got "${value}")`);
+        process.exit(1);
+    }
+    return url.origin;
+}
 
 const AUTH_USER = process.env.BS_AUTH_USER ?? "";
 const AUTH_PASS = process.env.BS_AUTH_PASS ?? "";
@@ -161,8 +175,8 @@ async function serveFile(filePath: string, req: Request, extraHeaders: Record<st
  *  - style-src / font-src: the page loads Google Fonts. Self-host them and drop both origins.
  *  - img-src data: blob: — an inline SVG background and imported cover art.
  *  - media-src blob: — the audio engine plays decoded tracks from blob URLs.
- *  - connect-src 'self' — same-origin fetches and the relay WebSocket. Bundles from another
- *    origin (?load=https://…) are refused, which is the point.
+ *  - connect-src 'self' — same-origin fetches and relay WebSocket, plus BS_LAN_SERVER. Bundles
+ *    from another origin (?load=https://…) are refused, which is the point.
  *  - worker-src 'self' — module workers served from this origin.
  */
 const DEFAULT_CSP = [
@@ -172,7 +186,8 @@ const DEFAULT_CSP = [
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
-    "connect-src 'self'",
+    // The relay is another origin: Socket.IO polls over http(s), then upgrades to ws(s).
+    ["connect-src 'self'", ...(LAN_SERVER ? [LAN_SERVER, LAN_SERVER.replace(/^http/, "ws")] : [])].join(" "),
     "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
@@ -270,6 +285,12 @@ async function withLocalCover<T extends CatalogEntry>(dir: string, entry: T): Pr
     return entry;
 }
 
+/** The built deployment.json with the operator's relay added. */
+async function deploymentConfig(lanServer: string) {
+    const file = Bun.file(path.join(DIST, "deployment.json"));
+    return { ...(await file.exists() ? await file.json() : {}), lanServer };
+}
+
 /** The path as the router sees it (decoded), so /%61pps/ is /apps/ for headers too. */
 function routedPath(url: URL): string {
     try {
@@ -330,6 +351,10 @@ async function handle(req: Request): Promise<Response | undefined> {
         return Response.json(await localCatalog(APPS), { headers: { ...COOP_COEP, "Cache-Control": "no-cache" } });
     }
 
+    if (LAN_SERVER && pathname === "/deployment.json") {
+        return Response.json(await deploymentConfig(LAN_SERVER), { headers: { ...COOP_COEP, "Cache-Control": "no-cache" } });
+    }
+
     // SPA fallback for extensionless paths
     if (!path.extname(pathname)) pathname = "/index.html";
 
@@ -353,5 +378,6 @@ async function handle(req: Request): Promise<Response | undefined> {
 
 console.log(`Serving ${DIST} on http://0.0.0.0:${server.port}`);
 if (APPS) console.log(`  /apps/* → ${APPS}`);
+if (LAN_SERVER) console.log(`  lan server: ${LAN_SERVER}`);
 console.log(`  csp: ${CSP_MODE}`);
 console.log(`  auth: ${AUTH_ENABLED ? `Basic (user "${AUTH_USER}")` : "disabled"}`);

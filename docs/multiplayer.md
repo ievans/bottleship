@@ -80,7 +80,11 @@ Then use `http://127.0.0.1:9001` as the server address. `GET /health` answers
 A BottleShip build offers a default server only when one is configured: set
 `VITE_LAN_SERVER` (an HTTP(S) origin, for example `https://lan.example.org`) in the
 build environment — for Cloudflare Pages, in the project's environment variables.
-Without it the dialog asks for an address. The server must list the site's origin in
+A site served by
+`deploy/server.ts`, including the published Docker image, takes `BS_LAN_SERVER` at run time
+instead, with the address players' browsers use (for example `-e
+BS_LAN_SERVER=http://localhost:9001`). Without either, the dialog asks for an address. A server
+a player already chose, or one named by an invite link, takes precedence. The server must list the site's origin in
 `allowedOrigins` (or `--origin`); a server that refuses the origin is reported as
 "This server doesn't accept connections from this site" rather than as unreachable.
 
