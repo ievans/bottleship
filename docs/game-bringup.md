@@ -107,6 +107,10 @@ own save and load work. Add `tools/harness/regression/<game-id>-single-player.ha
 Single player is done when it plays at a steady frame rate, saves without a long stall, and draws
 correctly, with the numbers behind each.
 
+A game is not working until the library shows its cover. Put the real box or store art in
+`public/covers/`, list its source in [`public/covers/README.md`](../public/covers/README.md), and
+point the game's `games-catalog.json` entry at it with `coverUrl`.
+
 ## Phase 3: Multiplayer
 
 1. **Discovery and lobby.** Get hosting and joining working, and record the wire format you observe
