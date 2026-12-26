@@ -543,6 +543,10 @@ no clipping, dropouts or starved blocks. Nobody has judged the sound by ear.
 `mss32!_AIL_set_sample_reverb` is still unimplemented. Not covered: later missions, the other
 Cleopatra campaigns and the mission editor. The game has no multiplayer.
 
+In the game, F7, F8 and F9 switch between 640×480, 800×600 and 1024×768, the three sizes the
+game offers. Quitting through the game's own prompt ends with an access violation (exit code
+`0xC0000005`) instead of a clean exit.
+
 ## Reporting compatibility
 
 If you get a title running (or find a regression), a compatibility report with the exact

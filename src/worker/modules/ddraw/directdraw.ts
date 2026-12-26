@@ -75,6 +75,8 @@ import {
     STACK_CLEANUP_ENUMDISPLAYMODES,
     STACK_CLEANUP_SETDISPLAYMODE_V1,
     STACK_CLEANUP_SETDISPLAYMODE,
+    STACK_CLEANUP_RELEASE,
+    STACK_CLEANUP_SETCOOPERATIVELEVEL,
     STACK_CLEANUP_ENUMSURFACES,
     DDENUMSURFACES_ALL,
     DDENUMSURFACES_MATCH,
@@ -98,6 +100,7 @@ import { resolveDDrawTearOff } from "./com-tearoff";
 import { isValidAddress, isSafeSurfaceAddress, overlapsThunkCode } from "../../core/memory/address-guard";
 import { computePitch, normalizeSurfaceDesc, readSurfaceDesc, readSurfaceDescV1, writeDisplayModeDesc, writeDisplayModeDescV1, writeSurfaceDesc, writeSurfaceDescV1 } from "./structs";
 import { nextVerticalBlankEdgeMs, rasterStatusAt } from "./raster-status";
+import { DirectDrawObject } from "./com-objects-ddraw";
 import { DirectDrawSurfaceObject, DirectDrawSurfaceState, DirectDrawPaletteObject } from "./com-objects";
 import { createGPUTexture, convertRGBAToSurface } from "./gpu-texture-utils";
 import { gpuDeviceUsable } from "../../core/gpu/gpu-device-lifecycle";
@@ -292,6 +295,26 @@ export function notifyDisplayChange(
 
 export const createDirectDrawExports = (context: DDrawContext): Record<string, ThunkImplementation> => {
     const exports: Record<string, ThunkImplementation> = {};
+    // Releasing the last DirectDraw object gives up exclusive mode, which restores the
+    // desktop mode: an app that recreates DirectDraw to change resolution reads
+    // SM_CXSCREEN in between and must not see the mode it just gave up.
+    const releaseDirectDraw: ThunkImplementation = (ctx, mem, args) => {
+        const obj = context.resourceProvider.getComObjectByAddress(args[0]);
+        if (!obj) return 0;
+        const refs = obj.release(args[0]);
+        if (refs !== 0 || !context.cooperative.exclusive
+            || context.resourceProvider.getAllComObjects().some(
+                (o) => o instanceof DirectDrawObject && o.refCount > 0)) {
+            return refs;
+        }
+        const changed = restoreDisplayModeToDesktop(System.getInstance(), context);
+        context.cooperative.exclusive = false;
+        context.gdiSurfaceVisible = true;
+        return changed
+            ? sendDisplayChange(ctx, mem, context.display, STACK_CLEANUP_RELEASE, "IDirectDraw_Release", refs)
+            : refs;
+    };
+
     // @transient(diagnostics)
     let lastVblankLog = 0;
     // @transient(diagnostics)
@@ -1330,10 +1353,7 @@ export const createDirectDrawExports = (context: DDrawContext): Record<string, T
         return obj ? obj.addRef(args[0]) : 0;
     };
 
-    exports["IDirectDraw_Release"] = (ctx, mem, args) => {
-        const obj = context.resourceProvider.getComObjectByAddress(args[0]);
-        return obj ? obj.release(args[0]) : 0;
-    };
+    exports["IDirectDraw_Release"] = releaseDirectDraw;
 
     exports["IDirectDraw_Compact"] = () => DD_OK;
 
@@ -1440,10 +1460,7 @@ export const createDirectDrawExports = (context: DDrawContext): Record<string, T
         return obj ? obj.addRef(args[0]) : 0;
     };
 
-    exports["IDirectDraw4_Release"] = (ctx, mem, args) => {
-        const obj = context.resourceProvider.getComObjectByAddress(args[0]);
-        return obj ? obj.release(args[0]) : 0;
-    };
+    exports["IDirectDraw4_Release"] = releaseDirectDraw;
 
     exports["IDirectDraw4_SetCooperativeLevel"] = (ctx, mem, args) => {
         // v4: 3 args - same as v7
@@ -1552,10 +1569,7 @@ export const createDirectDrawExports = (context: DDrawContext): Record<string, T
         return obj ? obj.addRef(args[0]) : 0;
     };
 
-    exports["IDirectDraw7_Release"] = (ctx, mem, args) => {
-        const obj = context.resourceProvider.getComObjectByAddress(args[0]);
-        return obj ? obj.release(args[0]) : 0;
-    };
+    exports["IDirectDraw7_Release"] = releaseDirectDraw;
 
     exports["IDirectDraw7_GetCaps"] = (ctx, mem, args) => {
         const thisPtr = args[0];
@@ -1737,10 +1751,18 @@ export const createDirectDrawExports = (context: DDrawContext): Record<string, T
             context.cooperative.exclusive = false;
             context.gdiSurfaceVisible = true;
         }
+        const system = System.getInstance();
         // Exclusive DirectDraw owns the whole screen; leaving it frames the window again.
-        System.getInstance().refreshHostView();
+        system.refreshHostView();
 
-        return DD_OK;
+        // Entering fullscreen covers the screen in its current mode, before any mode set.
+        // Apps that track their size from WM_SIZE rely on it: a later SetDisplayMode then
+        // has a size change to report. A hidden window is left to the mode set.
+        const win = sharedWindows.get(hwnd);
+        if (!isExclusive || !isFullscreen || !win?.visible) return DD_OK;
+        const sizeNotice = resizeFullscreenWindow(system, context.display.width, context.display.height);
+        return sendModeSetMessages(
+            ctx, mem, null, sizeNotice, STACK_CLEANUP_SETCOOPERATIVELEVEL, "IDirectDraw_SetCooperativeLevel", DD_OK);
     };
 
     exports["IDirectDraw7_CreateClipper"] = (ctx, mem, args) => {
