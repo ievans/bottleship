@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/ievans/bottleship/compare/v0.11.1...v0.12.0) (2026-12-26)
+
+
+### Features
+
+* **deploy:** set the default multiplayer server with BS_LAN_SERVER ([#204](https://github.com/ievans/bottleship/issues/204)) ([7a923f3](https://github.com/ievans/bottleship/commit/7a923f3e7f9b12d7062047da82f96012dac1964c))
+
 ## [0.11.1](https://github.com/ievans/bottleship/compare/v0.11.0...v0.11.1) (2026-12-26)
 
 
