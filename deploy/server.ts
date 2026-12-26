@@ -229,11 +229,14 @@ function bundleName(url: string): string {
 
 /**
  * The catalog URL to use for an entry, or null if the player does not have the game. A bundle may
- * be named as the entry's wgbUrl names it, or the same without the content hash (docs/wgb-names.md).
+ * be named as the entry's wgbUrl names it, or the same without the content hash or the subfolder
+ * (docs/wgb-names.md).
  */
 async function presentUrl(dir: string, wgbUrl: string): Promise<string | null> {
     if (!wgbUrl.startsWith("/apps/")) return wgbUrl;
-    for (const url of new Set([wgbUrl, wgbUrl.replace(/\.[a-f0-9]{64}(?=\.wgb($|\?))/i, "")])) {
+    const unhashed = wgbUrl.replace(/\.[a-f0-9]{64}(?=\.wgb($|\?))/i, "");
+    const topLevel = unhashed.replace(/^\/apps\/(?:[^/?]*\/)+/, "/apps/");
+    for (const url of new Set([wgbUrl, unhashed, topLevel])) {
         if (await resolveAppsFile(path.join(dir, bundleName(url)))) return url;
     }
     return null;
