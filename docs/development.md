@@ -73,7 +73,10 @@ box art ships — useful for a private stand that should not expose the public l
 
 To run a release instead, use the image CI publishes from the `Dockerfile` for each one,
 `ghcr.io/ievans/bottleship:<version>` for amd64 and arm64. It serves the full build, with the
-bundles mounted at `/apps`.
+bundles mounted at `/apps`. The image ships no game list of its own: the library shows the `.wgb`
+files directly in `/apps`, named after the file. For titles, covers and descriptions, put a
+`games-catalog.json` in that folder (same format as `public/games-catalog.json`); it replaces the
+listing, and the server reads it on each page load.
 
 A catalog entry can also set `"preload": true` (stand config: per game, or once for all of them):
 the bundle is downloaded to OPFS before the game starts instead of being streamed on demand.

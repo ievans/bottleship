@@ -134,3 +134,34 @@ describe("/apps", () => {
         expect(await new Response(proc.stderr).text()).toContain("does not exist or cannot be read");
     });
 });
+
+describe("/games-catalog.json", () => {
+    const catalog = async (base: string) => (await (await fetch(base + "/games-catalog.json")).json()) as { id: string; wgbUrl: string }[];
+
+    test("lists only the bundles present when nothing provides a catalog", async () => {
+        const { base } = await start();
+        const ids = (await catalog(base)).map((g) => g.id);
+        expect(ids).toEqual(canSymlink ? ["alias", "ok"] : ["ok"]);
+        expect((await catalog(base)).at(-1)!.wgbUrl).toBe("/apps/ok.wgb");
+    });
+    test("a catalog in dist wins over the listing, and one in the apps folder wins over both", async () => {
+        const inDist = path.join(dist, "games-catalog.json"), inApps = path.join(apps, "games-catalog.json");
+        const { base } = await start();
+        try {
+            writeFileSync(inDist, '[{"id":"dist"}]');
+            expect((await catalog(base)).map((g) => g.id)).toEqual(["dist"]);
+            writeFileSync(inApps, '[{"id":"mine"}]');
+            expect((await catalog(base)).map((g) => g.id)).toEqual(["mine"]);
+        } finally { rmSync(inDist, { force: true }); rmSync(inApps, { force: true }); }
+    });
+    test.skipIf(!canSymlink)("a catalog link out of the apps folder is not followed", async () => {
+        const inApps = path.join(apps, "games-catalog.json");
+        const { base } = await start();
+        symlinkSync(outside, inApps);
+        try {
+            const r = await fetch(base + "/games-catalog.json");
+            expect(r.status).toBe(404);
+            expect(await r.text()).not.toContain("secret");
+        } finally { rmSync(inApps, { force: true }); }
+    });
+});

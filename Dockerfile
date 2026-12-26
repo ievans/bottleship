@@ -9,7 +9,8 @@
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS build
 WORKDIR /src
 COPY . .
-RUN bun install --frozen-lockfile && bun run build
+# The image ships no game list: the server builds it from what is mounted at /apps.
+RUN bun install --frozen-lockfile && bun run build && rm dist/games-catalog.json
 
 FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a
 WORKDIR /app
