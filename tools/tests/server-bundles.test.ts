@@ -154,6 +154,22 @@ describe("/games-catalog.json", () => {
     });
 });
 
+describe("covers beside a bundle", () => {
+    test("become the entry's cover and are served as images; other names and types are not", async () => {
+        writeFileSync(path.join(apps, "ok.png"), "png");
+        writeFileSync(path.join(apps, "ok.svg"), "<svg/>");
+        const { base } = await start();
+        try {
+            const list = (await (await fetch(base + "/games-catalog.json")).json()) as { id: string; coverUrl: string }[];
+            expect(list.find((g) => g.id === "ok")!.coverUrl).toBe("/apps/ok.png");
+            const cover = await fetch(base + "/apps/ok.png");
+            expect(cover.status).toBe(200);
+            expect(cover.headers.get("content-type")).toBe("image/png");
+            expect((await fetch(base + "/apps/ok.svg")).status).toBe(404);
+        } finally { rmSync(path.join(apps, "ok.png"), { force: true }); rmSync(path.join(apps, "ok.svg"), { force: true }); }
+    });
+});
+
 describe("canonical bundle names", () => {
     test("docs/wgb-names.md lists every catalog bundle", async () => {
         const repo = path.resolve(import.meta.dir, "../..");
