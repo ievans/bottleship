@@ -136,32 +136,31 @@ describe("/apps", () => {
 });
 
 describe("/games-catalog.json", () => {
-    const catalog = async (base: string) => (await (await fetch(base + "/games-catalog.json")).json()) as { id: string; wgbUrl: string }[];
+    test("keeps the catalog entries whose bundle is present and adds the bundles it does not name", async () => {
+        const inDist = path.join(dist, "games-catalog.json");
+        writeFileSync(inDist, JSON.stringify([
+            { id: "here", name: "Here", wgbUrl: `/apps/ok.${"a".repeat(64)}.wgb?rev=1`, ownCopy: true },
+            { id: "gone", name: "Gone", wgbUrl: "/apps/gone.wgb" },
+            { id: "remote", name: "Remote", wgbUrl: "https://example.invalid/x.wgb" },
+        ]));
+        writeFileSync(path.join(apps, "my_game.wgb"), "x");
+        const { base } = await start();
+        try {
+            const list = (await (await fetch(base + "/games-catalog.json")).json()) as { id: string; name: string; ownCopy?: boolean }[];
+            expect(list.map((g) => g.id)).toEqual(["here", "remote", ...(canSymlink ? ["alias"] : []), "my_game"]);
+            expect(list[0]!.ownCopy).toBeUndefined();
+            expect(list.at(-1)!.name).toBe("my game");
+        } finally { rmSync(inDist, { force: true }); rmSync(path.join(apps, "my_game.wgb"), { force: true }); }
+    });
+});
 
-    test("lists only the bundles present when nothing provides a catalog", async () => {
-        const { base } = await start();
-        const ids = (await catalog(base)).map((g) => g.id);
-        expect(ids).toEqual(canSymlink ? ["alias", "ok"] : ["ok"]);
-        expect((await catalog(base)).at(-1)!.wgbUrl).toBe("/apps/ok.wgb");
-    });
-    test("a catalog in dist wins over the listing, and one in the apps folder wins over both", async () => {
-        const inDist = path.join(dist, "games-catalog.json"), inApps = path.join(apps, "games-catalog.json");
-        const { base } = await start();
-        try {
-            writeFileSync(inDist, '[{"id":"dist"}]');
-            expect((await catalog(base)).map((g) => g.id)).toEqual(["dist"]);
-            writeFileSync(inApps, '[{"id":"mine"}]');
-            expect((await catalog(base)).map((g) => g.id)).toEqual(["mine"]);
-        } finally { rmSync(inDist, { force: true }); rmSync(inApps, { force: true }); }
-    });
-    test.skipIf(!canSymlink)("a catalog link out of the apps folder is not followed", async () => {
-        const inApps = path.join(apps, "games-catalog.json");
-        const { base } = await start();
-        symlinkSync(outside, inApps);
-        try {
-            const r = await fetch(base + "/games-catalog.json");
-            expect(r.status).toBe(404);
-            expect(await r.text()).not.toContain("secret");
-        } finally { rmSync(inApps, { force: true }); }
+describe("canonical bundle names", () => {
+    test("docs/wgb-names.md lists every catalog bundle", async () => {
+        const repo = path.resolve(import.meta.dir, "../..");
+        const doc = await Bun.file(path.join(repo, "docs/wgb-names.md")).text();
+        const catalog = (await Bun.file(path.join(repo, "public/games-catalog.json")).json()) as { wgbUrl: string }[];
+        const names = catalog.filter((g) => g.wgbUrl.startsWith("/apps/"))
+            .map((g) => g.wgbUrl.slice("/apps/".length).split("?")[0]!.replace(/\.[a-f0-9]{64}(?=\.wgb$)/, ""));
+        expect([...doc.matchAll(/`([^`]+\.wgb)` \|$/gm)].map((m) => m[1])).toEqual(names);
     });
 });

@@ -5,6 +5,8 @@ block-compressed (see below), that
 packages a game together with the metadata the engine needs to boot it. This document covers
 the format and the tools for creating and inspecting bundles, plus how to bring your own games.
 
+If you host your own server, [name each bundle as listed](wgb-names.md) so the library recognizes it.
+
 ## What's in a bundle
 
 ```

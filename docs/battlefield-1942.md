@@ -38,7 +38,7 @@ both official expansions, and the Desert Combat and Galactic Conquest mods.
 
 [`tools/make-bf1942-wgb.sh`](../tools/make-bf1942-wgb.sh) does the staging and packing below in one
 step on Linux, without the official patch: `bash tools/make-bf1942-wgb.sh <iso-dir>
-<compat.zip> <out.wgb>`.
+<compat.zip> <out-dir>`, which writes `<out-dir>/bf1942.wgb`.
 
 Run the following in Bash from a BottleShip checkout after `bun install`. This path was
 tested on a case-insensitive macOS filesystem. Set `ISO_DIR` to the directory containing
@@ -108,7 +108,7 @@ The complete bundle with both expansions and both mods takes about 5 GiB.
 
 ```bash
 GAME_DIR="/path/to/staged/Battlefield 1942"
-OUT="$HOME/Battlefield-1942-Complete.wgb"
+OUT="$HOME/bf1942.wgb"
 
 bun tools/make-wgb.ts "$GAME_DIR" "$OUT" \
   --name 'Battlefield 1942 + Expansions and Mods' --game-id app:bf1942.mods \

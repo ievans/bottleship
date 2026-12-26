@@ -18,9 +18,8 @@ import { wgbEtag } from "./wgb-etag";
  *                  violations show in the browser console), "enforce", or "off"
  *   BS_CSP         replace the default policy (see DEFAULT_CSP)
  *
- * /games-catalog.json is the operator's BS_APPS_DIR/games-catalog.json if there is one, else the
- * one in BS_DIST_DIR, else a list of the bundles present in BS_APPS_DIR (the published image
- * ships no catalog of its own).
+ * With BS_APPS_DIR set, /games-catalog.json is the one in BS_DIST_DIR cut down to the games whose
+ * bundle is in that folder, plus a plain entry for each bundle the catalog does not name.
  *
  * Every response also carries nosniff, no-referrer, X-Frame-Options DENY and a restrictive
  * Permissions-Policy. /apps/* serves only regular .wgb files whose real path (symlinks
@@ -216,32 +215,40 @@ async function resolveBundle(requested: string): Promise<string | null> {
     return info?.isFile() ? real : null;
 }
 
-async function isFile(filePath: string): Promise<boolean> {
-    return (await stat(filePath).catch(() => null))?.isFile() ?? false;
+interface CatalogEntry { wgbUrl: string; ownCopy?: boolean }
+
+/** The file an /apps/ URL names, without its cache-busting query. */
+function bundleName(url: string): string {
+    return decodeURIComponent(url.slice("/apps/".length).split("?")[0]!);
 }
 
-/** One library entry per servable bundle directly in the apps folder. */
-async function bundleCatalog(dir: string) {
-    const names = (await readdir(dir)).sort();
-    const present = await Promise.all(names.map(async (name) => (await resolveBundle(path.join(dir, name))) !== null));
-    return names.filter((_, i) => present[i]).map((name) => {
-        const id = name.slice(0, -".wgb".length);
-        return { id, name: id, subtitle: "", wgbUrl: `/apps/${encodeURIComponent(name)}`, coverUrl: "", description: "", year: "", genre: "" };
-    });
-}
-
-async function serveCatalog(req: Request): Promise<Response | null> {
-    if (!APPS) return null;
-    const headers = { "Cache-Control": "no-cache" };
-    const own = path.join(APPS, "games-catalog.json");
-    if (await isFile(own)) {
-        // Same confinement as bundles: a link must not publish a file from outside the mount.
-        const real = await realpath(own);
-        return real.startsWith(APPS_REAL + path.sep) ? serveFile(real, req, headers)
-            : new Response("Not Found", { status: 404, headers: COOP_COEP });
+/**
+ * The catalog URL to use for an entry, or null if the player does not have the game. A bundle may
+ * be named as the entry's wgbUrl names it, or the same without the content hash (docs/wgb-names.md).
+ */
+async function presentUrl(dir: string, wgbUrl: string): Promise<string | null> {
+    if (!wgbUrl.startsWith("/apps/")) return wgbUrl;
+    for (const url of new Set([wgbUrl, wgbUrl.replace(/\.[a-f0-9]{64}(?=\.wgb($|\?))/i, "")])) {
+        if (await resolveBundle(path.join(dir, bundleName(url)))) return url;
     }
-    if (await isFile(path.join(DIST, "games-catalog.json"))) return null;
-    return Response.json(await bundleCatalog(APPS), { headers: { ...COOP_COEP, ...headers } });
+    return null;
+}
+
+async function localCatalog(dir: string) {
+    const file = Bun.file(path.join(DIST, "games-catalog.json"));
+    const catalog: CatalogEntry[] = await file.exists() ? await file.json() : [];
+    const urls = await Promise.all(catalog.map((entry) => presentUrl(dir, entry.wgbUrl)));
+    // ownCopy hides an entry on hosts that cannot check for the file; here it has been checked.
+    const listed = catalog.flatMap(({ ownCopy: _, ...entry }, i) => urls[i] ? [{ ...entry, wgbUrl: urls[i] }] : []);
+
+    const used = new Set(listed.filter((entry) => entry.wgbUrl.startsWith("/apps/")).map((entry) => bundleName(entry.wgbUrl)));
+    const others = (await readdir(dir)).sort().filter((name) => !used.has(name));
+    const servable = await Promise.all(others.map((name) => presentUrl(dir, `/apps/${encodeURIComponent(name)}`)));
+    const extra = others.filter((_, i) => servable[i]).map((name) => {
+        const id = name.slice(0, -".wgb".length);
+        return { id, name: id.replace(/[-_]+/g, " "), subtitle: "", wgbUrl: `/apps/${encodeURIComponent(name)}`, coverUrl: "", description: "", year: "", genre: "" };
+    });
+    return [...listed, ...extra];
 }
 
 /** The path as the router sees it (decoded), so /%61pps/ is /apps/ for headers too. */
@@ -300,9 +307,8 @@ async function handle(req: Request): Promise<Response | undefined> {
         return resp ?? new Response("Not Found", { status: 404, headers: COOP_COEP });
     }
 
-    if (pathname === "/games-catalog.json") {
-        const catalog = await serveCatalog(req);
-        if (catalog) return catalog;
+    if (APPS && pathname === "/games-catalog.json") {
+        return Response.json(await localCatalog(APPS), { headers: { ...COOP_COEP, "Cache-Control": "no-cache" } });
     }
 
     // SPA fallback for extensionless paths
