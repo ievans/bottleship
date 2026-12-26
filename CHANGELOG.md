@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/ievans/bottleship/compare/v0.11.0...v0.11.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **library:** add the BF1942 cover and match bundles kept at the top of the apps folder ([#202](https://github.com/ievans/bottleship/issues/202)) ([850109c](https://github.com/ievans/bottleship/commit/850109cb52dc58f4fda4204dda7b62953e72c0fa))
+
 ## [0.11.0](https://github.com/ievans/bottleship/compare/v0.10.1...v0.11.0) (2026-12-26)
 
 
