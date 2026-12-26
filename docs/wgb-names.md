@@ -54,10 +54,10 @@ is still listed, under its file name and without a description. Names are case-s
 | Star Wars: Battle for Naboo (Demo) | `battle-for-naboo-demo.wgb` |
 | Midtown Madness 2 (Demo) | `midtown-madness2-demo.wgb` |
 | Crimson Skies (Demo) | `crimson-skies-demo.wgb` |
-| Empire Earth (Gold Edition) | `external-wgb/empire-earth-gold.wgb` |
-| Sid Meier's Civilization III (Complete) | `external-wgb/civilization3-complete.wgb` |
-| Close Combat II (A Bridge Too Far) | `external-wgb/close-combat-2.wgb` |
-| Pharaoh (Gold) | `external-wgb/pharaoh-gold.wgb` |
-| SimCity 3000 (Unlimited) | `external-wgb/simcity-3000-unlimited.wgb` |
-| RollerCoaster Tycoon (Deluxe) | `external-wgb/rollercoaster-tycoon-deluxe.wgb` |
+| Empire Earth (Gold Edition) | `empire-earth-gold.wgb` |
+| Sid Meier's Civilization III (Complete) | `civilization3-complete.wgb` |
+| Close Combat II (A Bridge Too Far) | `close-combat-2.wgb` |
+| Pharaoh (Gold) | `pharaoh-gold.wgb` |
+| SimCity 3000 (Unlimited) | `simcity-3000-unlimited.wgb` |
+| RollerCoaster Tycoon (Deluxe) | `rollercoaster-tycoon-deluxe.wgb` |
 | Battlefield 1942 (Your own copy) | `bf1942.wgb` |
