@@ -38,7 +38,7 @@ The server must send `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp` (SAB) and honor HTTP `Range` requests (so large
 `.wgb` bundles stream instead of fully downloading). `deploy/server.ts` does both; any static
 host works as long as it sets those headers and supports ranges. Every response also carries `nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and a restrictive
-`Permissions-Policy`; `/apps/*` serves only regular `.wgb` files whose real path (symlinks resolved) is inside
+`Permissions-Policy`; `/apps/*` serves only regular `.wgb` and cover image files whose real path (symlinks resolved) is inside
 `BS_APPS_DIR`, as an attachment with `Content-Security-Policy: sandbox`. Move the policy from `report` to `enforce` after
 playing a real session with the console open. A reverse proxy in front must
 preserve `Range`, `If-Range`, `ETag`, `Content-Range` and the 206 status. Streaming requires
@@ -75,7 +75,8 @@ To run a release instead, use the image CI publishes from the `Dockerfile` for e
 `ghcr.io/ievans/bottleship:<version>` for amd64 and arm64. It serves the full build, with the
 bundles mounted at `/apps`. The library shows only the games whose `.wgb` is in that folder. A file
 with its [canonical name](wgb-names.md) (`bf1942.wgb`, for example) gets that game's title; any
-other `.wgb` is listed under its file name.
+other `.wgb` is listed under its file name. For cover art, put a `.jpg`, `.png` or `.webp` with the
+same name beside the bundle (`bf1942.jpg`).
 
 A catalog entry can also set `"preload": true` (stand config: per game, or once for all of them):
 the bundle is downloaded to OPFS before the game starts instead of being streamed on demand.

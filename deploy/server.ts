@@ -19,11 +19,12 @@ import { wgbEtag } from "./wgb-etag";
  *   BS_CSP         replace the default policy (see DEFAULT_CSP)
  *
  * With BS_APPS_DIR set, /games-catalog.json is the one in BS_DIST_DIR cut down to the games whose
- * bundle is in that folder, plus a plain entry for each bundle the catalog does not name.
+ * bundle is in that folder, plus a plain entry for each bundle the catalog does not name. A
+ * picture beside a bundle, named like it (bf1942.jpg for bf1942.wgb), becomes its cover.
  *
  * Every response also carries nosniff, no-referrer, X-Frame-Options DENY and a restrictive
- * Permissions-Policy. /apps/* serves only regular .wgb files whose real path (symlinks
- * resolved) is inside BS_APPS_DIR, and never as a renderable document.
+ * Permissions-Policy. /apps/* serves only regular .wgb and cover (.jpg, .png, .webp) files whose
+ * real path (symlinks resolved) is inside BS_APPS_DIR, and never as a renderable document.
  */
 import path from "path";
 import { readdir, realpath, stat } from "node:fs/promises";
@@ -203,14 +204,18 @@ function applySecurityHeaders(h: Headers, pathname: string): void {
     }
 }
 
+const BUNDLE_TYPES = [".wgb"];
+// No SVG: it can carry script.
+const COVER_TYPES = [".jpg", ".jpeg", ".png", ".webp"];
+
 /**
- * A regular .wgb file whose real path is inside the apps mount, else null. The extension is
- * checked on the resolved file too, so a link named x.wgb cannot serve something else.
+ * A regular file of one of these types whose real path is inside the apps mount, else null. The
+ * extension is checked on the resolved file too, so a link named x.wgb cannot serve something else.
  */
-async function resolveBundle(requested: string): Promise<string | null> {
-    if (!APPS_REAL || path.extname(requested).toLowerCase() !== ".wgb") return null;
+async function resolveAppsFile(requested: string, types = BUNDLE_TYPES): Promise<string | null> {
+    if (!APPS_REAL || !types.includes(path.extname(requested).toLowerCase())) return null;
     const real = await realpath(requested).catch(() => null);
-    if (!real || !real.startsWith(APPS_REAL + path.sep) || path.extname(real).toLowerCase() !== ".wgb") return null;
+    if (!real || !real.startsWith(APPS_REAL + path.sep) || !types.includes(path.extname(real).toLowerCase())) return null;
     const info = await stat(real).catch(() => null);
     return info?.isFile() ? real : null;
 }
@@ -229,7 +234,7 @@ function bundleName(url: string): string {
 async function presentUrl(dir: string, wgbUrl: string): Promise<string | null> {
     if (!wgbUrl.startsWith("/apps/")) return wgbUrl;
     for (const url of new Set([wgbUrl, wgbUrl.replace(/\.[a-f0-9]{64}(?=\.wgb($|\?))/i, "")])) {
-        if (await resolveBundle(path.join(dir, bundleName(url)))) return url;
+        if (await resolveAppsFile(path.join(dir, bundleName(url)))) return url;
     }
     return null;
 }
@@ -248,7 +253,18 @@ async function localCatalog(dir: string) {
         const id = name.slice(0, -".wgb".length);
         return { id, name: id.replace(/[-_]+/g, " "), subtitle: "", wgbUrl: `/apps/${encodeURIComponent(name)}`, coverUrl: "", description: "", year: "", genre: "" };
     });
-    return [...listed, ...extra];
+    return await Promise.all([...listed, ...extra].map((entry) => withLocalCover(dir, entry)));
+}
+
+async function withLocalCover<T extends CatalogEntry>(dir: string, entry: T): Promise<T> {
+    if (!entry.wgbUrl.startsWith("/apps/")) return entry;
+    const stem = bundleName(entry.wgbUrl).replace(/\.wgb$/i, "");
+    for (const type of COVER_TYPES) {
+        if (await resolveAppsFile(path.join(dir, stem + type), COVER_TYPES)) {
+            return { ...entry, coverUrl: `/apps/${encodeURIComponent(stem + type)}` };
+        }
+    }
+    return entry;
 }
 
 /** The path as the router sees it (decoded), so /%61pps/ is /apps/ for headers too. */
@@ -302,7 +318,7 @@ async function handle(req: Request): Promise<Response | undefined> {
         if (!bundlePath.startsWith(APPS + path.sep)) {
             return new Response("Forbidden", { status: 403 });
         }
-        const real = await resolveBundle(bundlePath);
+        const real = await resolveAppsFile(bundlePath, [...BUNDLE_TYPES, ...COVER_TYPES]);
         const resp = real ? await serveFile(real, req, { "Cross-Origin-Resource-Policy": "same-origin" }) : null;
         return resp ?? new Response("Not Found", { status: 404, headers: COOP_COEP });
     }
