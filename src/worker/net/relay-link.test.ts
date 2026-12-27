@@ -74,6 +74,29 @@ describe("worker LAN transport", () => {
         } finally { a.attach(null); b.attach(null); await server.close(); }
     }, 15_000);
 
+    for (const transport of ["websocket", "polling"] as const) test(transport + " delivers datagrams sent back to back, up to a bounded buffer", async () => {
+        const server = createLanServer({ port: 0 });
+        const port = await server.listen(), url = "http://127.0.0.1:" + port;
+        const a = machine(1), b = machine(2);
+        const fromA = link(url, "burst", a, { transports: [transport] });
+        const fromB = link(url, "burst", b, { transports: [transport] });
+        try {
+            await Promise.all([fromA.ready, fromB.ready]);
+            const received: number[] = [];
+            b.bind(4000, { deliver: data => received.push(data.data[0]) }, PROTO_UDP);
+            const burst = (count: number, first: number, size: number) => Array.from({ length: count },
+                (_, i) => a.send(5000, b.node, 4000, new Uint8Array(size).fill(first + i), PROTO_UDP));
+            expect(burst(8, 0, 400)).toEqual(Array(8).fill(true));
+            await until(() => received.length === 8, "back-to-back datagrams received");
+            expect(received).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+            const flood = burst(100, 8, 1400);
+            const accepted = flood.filter(Boolean).length;
+            expect(accepted).toBeGreaterThan(32);
+            expect(accepted).toBeLessThan(100);
+            await until(() => received.length === 8 + accepted, "accepted datagrams received");
+        } finally { a.attach(null); b.attach(null); await server.close(); }
+    }, 15_000);
+
     test("keeps the polling fallback when WebSocket is unavailable", async () => {
         const server = createLanServer({ port: 0, transports: ["polling"] });
         const port = await server.listen(), net = machine(1);

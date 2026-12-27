@@ -42,6 +42,8 @@ export async function explainRelayFailure(url: string, error: Error, origin: str
     return error;
 }
 const clientIds = new WeakMap<LanNetwork, string>();
+/** The datagram send buffer: one socket's SO_SNDBUF worth of back-to-back sends. */
+const DATAGRAM_BUFFER_BYTES = 64 * 1024;
 export class RelayLink implements NetTransport {
     readonly ready: Promise<void>;
     readonly socket: Socket<ServerEvents, ClientEvents>;
@@ -53,6 +55,7 @@ export class RelayLink implements NetTransport {
     private settled = false;
     private readonly reliableQueue:({kind:"frame";frame:Uint8Array<ArrayBuffer>;generation?:number}|{kind:"release";port:number;proto:number;generation:number}|{kind:"leaseRequest";id:number;request:UdpPeerLeaseRequest}|{kind:"leaseCancel";id:number}|{kind:"leaseRelease";id:number}|{kind:"hostRequest";id:number;request:UdpHostOpenRequest}|{kind:"hostCancel";id:number}|{kind:"hostRelease";id:number}|{kind:"tcpHostRequest";id:number;request:TcpHostOpenRequest}|{kind:"tcpHostCancel";id:number}|{kind:"tcpHostRelease";id:number})[] = [];
     private queuedBytes = 0;
+    private bufferedDatagramBytes = 0;
     private flushing = false;
     private readonly udpPeers = new UdpPeerLeaseRpc({
         connected: () => this.online && !this.closed && this.socket.connected,
@@ -209,10 +212,15 @@ export class RelayLink implements NetTransport {
         if (reliable) {
             return this.enqueue({kind:"frame",frame:frame.slice(),generation:generation||undefined},frame.byteLength);
         }
-        if (!engine.transport.writable || engine.writeBuffer.length || this.reliableQueue.length) return false;
-        // Offline datagrams never enter Socket.IO's reconnect sendBuffer.
-        if (generation) this.socket.volatile.emit("frame", frame, generation);
-        else this.socket.volatile.emit("frame", frame);
+        if (this.reliableQueue.length) return false;
+        // Engine.IO stays unwritable until a later microtask, and the guest issues several
+        // sends before this worker yields: those must queue, not drop. Not `volatile`, which
+        // discards them; `connected` above keeps offline ones out of the reconnect sendBuffer.
+        if (!engine.writeBuffer.length) this.bufferedDatagramBytes = 0;
+        else if (this.bufferedDatagramBytes + frame.byteLength > DATAGRAM_BUFFER_BYTES) return false;
+        this.bufferedDatagramBytes += frame.byteLength;
+        if (generation) this.socket.emit("frame", frame, generation);
+        else this.socket.emit("frame", frame);
         return true;
     }
     resolve(request: ResolveRequest, signal?: AbortSignal): Promise<ResolveResult> {

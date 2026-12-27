@@ -879,6 +879,9 @@ pub async fn bind(address: SocketAddr, config: Config) -> io::Result<BoundTransp
              accepted=listener.accept()=>{
               let Ok((stream,peer))=accepted else{break};
               let Some(tcp_lease)=running.tcp_budget.try_acquire(1,0) else{drop(stream);continue};
+              // A relayed datagram is two small WebSocket frames: under Nagle the second waits
+              // for the peer's delayed ACK, so game traffic arrives in bursts.
+              let _=stream.set_nodelay(true);
               let tcp=Arc::new(TcpState{cancel:CancellationToken::new(),done:AtomicBool::new(false),changed:Notify::new(),sessions:Budget::new(config.max_sessions_per_tcp,usize::MAX),bound:Mutex::new(None)});
               let tcp_done=tcp.clone();let context=running.clone();let engine=service.clone();
               tasks.spawn(async move{
