@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.3](https://github.com/ievans/bottleship/compare/v0.12.2...v0.12.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* **gog:** make Star Wars Battlefront start and play ([#214](https://github.com/ievans/bottleship/issues/214)) ([37cba8b](https://github.com/ievans/bottleship/commit/37cba8b7c0a0931014bfd1d22ecc3d351fd5d01e))
+* **shell32:** leave an absolute ShellExecute directory as the caller wrote it ([#212](https://github.com/ievans/bottleship/issues/212)) ([e0e1661](https://github.com/ievans/bottleship/commit/e0e1661cec5f23e23070f7af5bbfb87d8139fc9d))
+
 ## [0.12.2](https://github.com/ievans/bottleship/compare/v0.12.1...v0.12.2) (2026-12-27)
 
 
