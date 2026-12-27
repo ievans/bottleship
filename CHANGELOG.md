@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.4](https://github.com/ievans/bottleship/compare/v0.12.3...v0.12.4) (2026-12-27)
+
+
+### Bug Fixes
+
+* **d3dx9:** run Battlefront's hot math in the guest, and find the LAN ([#215](https://github.com/ievans/bottleship/issues/215)) ([eaddb9c](https://github.com/ievans/bottleship/commit/eaddb9cad8faf816a214f7a785dc6e9567b8d46f))
+
 ## [0.12.3](https://github.com/ievans/bottleship/compare/v0.12.2...v0.12.3) (2026-12-27)
 
 
