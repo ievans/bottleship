@@ -84,6 +84,7 @@ export class ThunkGenerator {
     private normalizedNameToStubs: Map<string, ThunkStub[]> = new Map();
     /** Data exports: dll:name -> guest memory address. No thunk stub generated; IAT points directly to data. */
     private dataExportAddresses: Map<string, number> = new Map();
+    private readonly guestBodies = new Map<string, { argBytes: number; code: Uint8Array }>();
 
     /** stdcall RET-N bytes: explicit override → argCount×4 → MSVC-mangled-name derivation. */
     canGenerateStub(exportName: string, info: { argCount?: number; stackCleanupBytes?: number; callingConvention?: string }): boolean {
@@ -128,6 +129,31 @@ export class ThunkGenerator {
      * This is needed for imports like _acmdln (char*) and _adjust_fdiv (int)
      * which the game reads as data, not calls as functions.
      */
+    /**
+     * Give an export a position-independent x86 body in place of the trap stub. The body
+     * owns the whole ABI, so it is only used when the importer's stack contract agrees.
+     * Survives reset(): it is code, not per-process state.
+     */
+    registerGuestBody(dllName: string, exportName: string, argBytes: number, code: Uint8Array): void {
+        this.guestBodies.set(buildQualifiedThunkKey(dllName, exportName), { argBytes, code });
+    }
+
+    /** Bytes every body registered for a module takes, for sizing its image. */
+    guestBodySizes(dllName: string): number[] {
+        const prefix = `${dllName.toLowerCase()}:`;
+        return [...this.guestBodies].filter(([key]) => key.startsWith(prefix)).map(([, body]) => body.code.length);
+    }
+
+    /** The x86 body replacing the trap for this export, when the stack contract agrees. */
+    guestBody(dllName: string, exportName: string, bytesToPop: number | undefined): Uint8Array | undefined {
+        return this.guestBodyFor(buildQualifiedThunkKey(dllName, exportName), bytesToPop);
+    }
+
+    private guestBodyFor(key: string, bytesToPop: number | undefined): Uint8Array | undefined {
+        const body = this.guestBodies.get(key);
+        return body && body.argBytes === bytesToPop ? body.code : undefined;
+    }
+
     registerDataExport(dllName: string, exportName: string, guestAddress: number): void {
         this.dataExportAddresses.set(buildQualifiedThunkKey(dllName, exportName), guestAddress);
     }
@@ -239,6 +265,7 @@ export class ThunkGenerator {
 
             const stubAddress = this.currentAddress;
             const functionId = this.nextFunctionId++;
+            const chunkStart = codeChunks.length;
 
             // Stub format for 32-bit protected mode (16 bytes aligned):
             // B8 ID ID ID ID       - MOV EAX, functionId (5 bytes)
@@ -280,6 +307,12 @@ export class ThunkGenerator {
                 codeChunks.push(0xC3);
             }
 
+            const body = isStdcall ? this.guestBodyFor(fullKey, bytesToPop) : undefined;
+            if (body) {
+                codeChunks.length = chunkStart;
+                codeChunks.push(...body);
+            }
+
             // Pad this stub to 16 bytes
             while (codeChunks.length % 16 !== 0) {
                 codeChunks.push(0x90);
@@ -304,7 +337,7 @@ export class ThunkGenerator {
             this.nameToAddress.set(fullKey, stubAddress);
             this.nameToAddress.set(nameLower, stubAddress);
 
-            this.currentAddress += 16;
+            this.currentAddress += codeChunks.length - chunkStart;
         }
 
         // One invalidation for the whole handed-out span (see bumpCode).
@@ -329,10 +362,11 @@ export class ThunkGenerator {
         callingConvention?: string,
         stackCleanupBytes?: number
     ): { address: number; code: Uint8Array } {
-        const stubAddress = this.bumpCode(16);
         const functionId = this.nextFunctionId++;
         const isStdcall = !callingConvention || callingConvention === 'stdcall';
         const bytesToPop = this.resolveBytesToPop(exportName, isStdcall, argCount, stackCleanupBytes);
+        const body = isStdcall ? this.guestBodyFor(buildQualifiedThunkKey(dllName, exportName), bytesToPop) : undefined;
+        const stubAddress = this.bumpCode(body ? Math.ceil(body.length / 16) * 16 : 16);
         if (isStdcall && bytesToPop === undefined) {
             throw new Error(
                 `[ThunkGenerator] allocateOneStub requires argCount or stackCleanupBytes for stdcall: ${dllName}:${exportName}`
@@ -352,6 +386,7 @@ export class ThunkGenerator {
         } else {
             codeChunks.push(0xC3);
         }
+        if (body) codeChunks.splice(0, codeChunks.length, ...body);
         while (codeChunks.length % 16 !== 0) codeChunks.push(0x90);
         const code = new Uint8Array(codeChunks);
         const stub: ThunkStub = {
