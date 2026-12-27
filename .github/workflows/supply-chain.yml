@@ -1,0 +1,32 @@
+name: Supply chain
+
+# The gate checks pins and ages offline against tools/supply-chain/ledger.json. This checks the
+# ledger itself against the publishers, so a hand-written date cannot shorten the cooldown.
+on:
+  pull_request:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ledger:
+    name: Publish dates match the publishers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          submodules: true
+      - uses: ./.github/actions/setup-bun
+      - run: bun tools/validate-dependency-pins.ts
+      - name: Verify entries this pull request changes
+        if: github.event_name == 'pull_request'
+        run: bun tools/supply-chain/update-ledger.ts --verify --since "origin/${GITHUB_BASE_REF}"
+      - name: Verify every entry
+        if: github.event_name != 'pull_request'
+        run: bun tools/supply-chain/update-ledger.ts --verify

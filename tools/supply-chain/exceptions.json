@@ -1,0 +1,17 @@
+[
+  {
+    "id": "submodule:vendor/v86@c5f768014c01ce129524ea2cc1f341e48e40dbb2",
+    "hash": "c5f768014c01ce129524ea2cc1f341e48e40dbb2",
+    "reason": "Already on main through the upstream merge (PR #189); holding an older commit would change the built CPU wasm."
+  },
+  {
+    "id": "submodule:vendor/webwindows@d65945f32217f6e20ad5c9c80e29394a85a2d2f1",
+    "hash": "d65945f32217f6e20ad5c9c80e29394a85a2d2f1",
+    "reason": "Already on main through the upstream merge (PR #189); holding an older commit would change the built CPU wasm."
+  },
+  {
+    "id": "crate:serde_json@1.0.157",
+    "hash": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
+    "reason": "Security fix: RUSTSEC-2026-0649, -0650 and -0659. The relay parses untrusted JSON."
+  }
+]

@@ -1,0 +1,70 @@
+{
+  "bun-linux-x64": {
+    "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip",
+    "sha256": "bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c"
+  },
+  "llvm": {
+    "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-18.1.8/clang+llvm-18.1.8-x86_64-linux-gnu-ubuntu-18.04.tar.xz",
+    "sha256": "54ec30358afcc9fb8aa74307db3046f5187f9fb89fb37064cdde906e062ebf36"
+  },
+  "libtinfo5": {
+    "url": "https://snapshot.ubuntu.com/ubuntu/20261101T000000Z/pool/universe/n/ncurses/libtinfo5_6.3-2ubuntu0.3_amd64.deb",
+    "sha256": "4df4288404108f1a156d014e8764a064e977e34e6d44931ab60451694c03c90d"
+  },
+  "rust-channel-1.97.0": {
+    "url": "https://static.rust-lang.org/dist/channel-rust-1.97.0.toml",
+    "sha256": "3804d2666f7c12ce64205baa69b6be52f910b45b158091013264beb7aa1de7f5"
+  },
+  "rust-channel-1.99.0": {
+    "url": "https://static.rust-lang.org/dist/channel-rust-1.99.0.toml",
+    "sha256": "ce6dddc886364f8d786514771212cebe9b731ba82d6b859951c6b0ccc516b6a2"
+  },
+  "wasm-bindgen-cli": {
+    "url": "https://static.crates.io/crates/wasm-bindgen-cli/wasm-bindgen-cli-0.2.123.crate",
+    "sha256": "db3b699535dfe7d70c0def4952f267c346433c9d40e8500573177cdbbbf01a06"
+  },
+  "naga-cli": {
+    "url": "https://static.crates.io/crates/naga-cli/naga-cli-30.0.1.crate",
+    "sha256": "45283c11b8b1da1936214eefc9caf9c1bc74ae5c090023eaea84ba317a194c8c"
+  },
+  "ffmpeg": {
+    "url": "https://github.com/FFmpeg/FFmpeg.git",
+    "commit": "d4ff0020b40b524a490cf62eccbd3a318f4c0e58"
+  },
+  "reactos-headers": {
+    "url": "https://github.com/reactos/reactos.git",
+    "commit": "303d27d62f801f1d27a056b9f296b9a5baead3a3"
+  },
+  "stb_vorbis": {
+    "url": "https://raw.githubusercontent.com/nothings/stb/1ee679ca2ef753a528db5ba6801e1067b40481b8/stb_vorbis.c",
+    "sha256": "4c7cb2ff1f7011e9d67950446b7eb9ca044f2e464d76bfbb0b84dd2e23e65636"
+  },
+  "ghidra": {
+    "url": "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.1.4_build/ghidra_12.1.4_PUBLIC_20260921.zip",
+    "sha256": "ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db"
+  },
+  "jdk-x64_linux": {
+    "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_x64_linux_hotspot_21.0.12.1_1.tar.gz",
+    "sha256": "ce79869e1307ed8ee1e2baa86a412b1eb5b75d10a01006d788a6f968bcfaee94"
+  },
+  "jdk-aarch64_linux": {
+    "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.12.1_1.tar.gz",
+    "sha256": "23e37e026f12f3e706f18938ff611db3032d075b09d0879a25d06718c773e223"
+  },
+  "jdk-x64_mac": {
+    "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_x64_mac_hotspot_21.0.12.1_1.tar.gz",
+    "sha256": "44db0f08196daf19a47f90d13388b0c943b67663cb537f998fe29e836fa842ce"
+  },
+  "jdk-aarch64_mac": {
+    "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.12.1_1.tar.gz",
+    "sha256": "3623232f33a9c3baadf304480b2535f9a3cba8a58d42ecbb438ba267315d9998"
+  },
+  "jdk-x64_windows": {
+    "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_x64_windows_hotspot_21.0.12.1_1.zip",
+    "sha256": "f9d6e191ab098c0d416e7d588a24420a8621cd2f4720dab2459b8b7b2d2d8b4e"
+  },
+  "jdk-aarch64_windows": {
+    "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_aarch64_windows_hotspot_21.0.12.1_1.zip",
+    "sha256": "ccf2e51f527d542a70ba5794a600d3aac04b4e967950e227834c7566cb1bec7b"
+  }
+}

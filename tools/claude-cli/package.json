@@ -1,0 +1,9 @@
+{
+  "name": "bottleship-claude-cli",
+  "private": true,
+  "description": "The CLI installed into Dockerfile.dev, locked so it is pinned by hash like any dependency.",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.331"
+  },
+  "trustedDependencies": ["@anthropic-ai/claude-code"]
+}

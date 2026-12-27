@@ -380,6 +380,10 @@ dumps, traces and raw measurements stay in ignored `logs/`. Share evidence in th
 commit reusable harness scenarios under `tools/harness/`, without links to local session artifacts.
 
 Quality Gate (`bun run gate`, mandatory order)
+  0. bun tools/validate-dependency-pins.ts   (every package, crate, submodule, action, image and
+     download is pinned by content hash and was published 30+ days ago; containers have no route
+     off the host unless listed in tools/supply-chain/policy.json. After a dependency change run
+     `bun tools/supply-chain/update-ledger.ts`; see docs/supply-chain.md)
   1. bun tools/generate-index.ts
   2. bun tools/validate-signatures.ts
   3. bun tools/validate-struct-offsets.ts

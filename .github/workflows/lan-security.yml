@@ -14,15 +14,13 @@ permissions:
 jobs:
   dependencies:
     name: LAN dependency advisory audit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
+      - uses: ./.github/actions/setup-bun
       # No install is needed to inspect locked versions. Network failures, partial
       # responses and every returned advisory fail this required job.
       - run: bun tools/security/audit-lan-dependencies.ts
@@ -30,7 +28,7 @@ jobs:
   regressions:
     name: LAN attack regressions and Rust/TS parity
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target/lan-security
@@ -42,11 +40,9 @@ jobs:
           submodules: false
           persist-credentials: false
           fetch-depth: 0
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
+      - uses: ./.github/actions/setup-bun
       # rust-toolchain.toml pins the version.
-      - run: rustup toolchain install
+      - uses: ./.github/actions/setup-rust
       - run: bun install --frozen-lockfile
       - name: Build native test helpers
         run: |

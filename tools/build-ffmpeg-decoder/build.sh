@@ -66,11 +66,13 @@ fi
 echo "[build] Emscripten: $(emcc --version | head -1)"
 
 # ── Clone / update FFmpeg ──────────────────────────────────────────────────────
-# n6.1 is a movable ref; the commit is what the decoder was built against.
-FFMPEG_COMMIT=d4ff0020b40b524a490cf62eccbd3a318f4c0e58
+# The n6.1 release commit.
+FFMPEG_COMMIT=d4ff0020b40b524a490cf62eccbd3a318f4c0e58  # downloads.json "ffmpeg"
 if [[ ! -d "$FFMPEG_DIR/.git" ]]; then
     echo "[build] Cloning FFmpeg (n6.1) …"
-    git clone --depth 1 --branch n6.1 https://github.com/FFmpeg/FFmpeg.git "$FFMPEG_DIR"
+    git init -q "$FFMPEG_DIR"
+    git -C "$FFMPEG_DIR" fetch -q --depth 1 https://github.com/FFmpeg/FFmpeg.git "$FFMPEG_COMMIT"
+    git -C "$FFMPEG_DIR" checkout -q FETCH_HEAD
 else
     echo "[build] FFmpeg already present at $FFMPEG_DIR"
 fi

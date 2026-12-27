@@ -3,7 +3,7 @@
 #   cp server.example.json server.json   # set allowedOrigins to the site your players use
 #   docker compose up -d --build
 #
-# No published port: an HTTPS reverse proxy on the shared network reaches the container
+# No published port: an HTTPS reverse proxy on the relay's internal network reaches the container
 # by name (forward host `bottleship-lan`, port 9001, WebSocket support on). Browsers on an
 # HTTPS page only connect to an HTTPS relay. See README.md next to this file.
 
@@ -31,6 +31,8 @@ services:
       options: { max-size: "10m", max-file: "3" }
 
 networks:
+  # Internal: the relay has no route out, so gateway routes to native servers do not work here.
+  # Attach your reverse proxy with `docker network connect bottleship-lan-edge <proxy container>`.
   proxy:
-    external: true
-    name: ${BS_PROXY_NETWORK:-proxy}
+    internal: true
+    name: ${BS_PROXY_NETWORK:-bottleship-lan-edge}

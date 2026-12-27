@@ -14,7 +14,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-const REACTOS_BASE_URL = 'https://raw.githubusercontent.com/reactos/reactos/master/sdk/include/psdk';
+const REACTOS_BASE_URL = 'https://raw.githubusercontent.com/reactos/reactos/303d27d62f801f1d27a056b9f296b9a5baead3a3/sdk/include/psdk';
 
 interface HeaderFile {
     name: string;

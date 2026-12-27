@@ -1,24 +1,40 @@
-# syntax=docker/dockerfile:1
 # Development image: Bun + Chromium (for the CDP harness) + Claude Code, running as a
 # non-root user. The repo is bind-mounted at /workspace, so edits made by Claude inside the
 # container are live on the host and picked up by the Vite dev server.
-FROM oven/bun:1.2.22@sha256:66ba69deede44e3af5dc542def218fdb3bcad2205900ea761dc5623bf973d2df
+#
+# Everything is fetched while the image is built, because the containers have no route off the
+# host (docker-compose.dev.yml). Rebuild after a dependency change: `up -d --build -V`.
 
-# This image holds API/GitHub tokens, so the CLI is pinned to an exact version you choose
-# (`npm view @anthropic-ai/claude-code version`); there is deliberately no default.
-ARG CLAUDE_CODE_VERSION
+# The .wasm outputs, taken from the release CI published and checked against wasm.lock.json.
+FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS wasm
+WORKDIR /src
+COPY . .
+RUN bun tools/build-wasm/build.ts \
+ && mkdir /wasm \
+ && bun -e 'const lock = await Bun.file("tools/build-wasm/wasm.lock.json").json(); const fs = require("node:fs"); for (const f of Object.keys(lock.outputs)) fs.cpSync(f, "/wasm/" + f)'
 
-RUN test -n "$CLAUDE_CODE_VERSION" || { echo 'set CLAUDE_CODE_VERSION to an exact version' >&2; exit 1; } \
- && apt-get update \
+FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d
+
+# A dated snapshot, so apt's signed indexes fix the content hash of every package.
+ARG DEBIAN_SNAPSHOT=20261120T000000Z
+RUN . /etc/os-release \
+ && rm -rf /etc/apt/sources.list /etc/apt/sources.list.d/* \
+ && { echo "deb http://snapshot.debian.org/archive/debian/$DEBIAN_SNAPSHOT $VERSION_CODENAME main"; \
+      echo "deb http://snapshot.debian.org/archive/debian/$DEBIAN_SNAPSHOT $VERSION_CODENAME-updates main"; \
+      echo "deb http://snapshot.debian.org/archive/debian-security/$DEBIAN_SNAPSHOT $VERSION_CODENAME-security main"; \
+    } > /etc/apt/sources.list \
+ && apt-get -o Acquire::Check-Valid-Until=false update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl git ripgrep chromium nodejs npm openssh-client procps \
- && rm -rf /var/lib/apt/lists/* \
- && npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
- && npm cache clean --force
+      ca-certificates curl git jq ripgrep chromium nodejs openssh-client procps \
+ && rm -rf /var/lib/apt/lists/*
+
+# This image holds API/GitHub tokens, so the CLI comes from its own lockfile.
+COPY tools/claude-cli/package.json tools/claude-cli/bun.lock /opt/claude-cli/
+RUN cd /opt/claude-cli && bun install --frozen-lockfile \
+ && ln -s /opt/claude-cli/node_modules/.bin/claude /usr/local/bin/claude
 
 # Named volumes inherit ownership from these paths; without them they come up root-owned.
-RUN mkdir -p /workspace/node_modules /home/bun/.claude \
- && chown -R bun:bun /workspace /home/bun/.claude
+RUN mkdir -p /workspace /home/bun/.claude && chown -R bun:bun /workspace /home/bun/.claude
 
 # The base image ships a `bun` user at uid 1000; use it so bind-mounted files stay owned by
 # the host user on a typical Linux box.
@@ -27,3 +43,9 @@ ENV CHROME_PATH=/usr/bin/chromium \
     CLAUDE_CONFIG_DIR=/home/bun/.claude \
     PATH=/home/bun/.bun/bin:$PATH
 WORKDIR /workspace
+COPY --chown=bun:bun package.json bun.lock bunfig.toml ./
+COPY --chown=bun:bun packages/formats/package.json packages/formats/
+COPY --chown=bun:bun packages/lan/package.json packages/lan/
+COPY --chown=bun:bun packages/repack/package.json packages/repack/
+RUN bun install --frozen-lockfile
+COPY --from=wasm /wasm /opt/wasm

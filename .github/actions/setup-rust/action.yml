@@ -1,0 +1,22 @@
+name: Set up Rust
+description: rustup toolchains whose channel manifests match tools/supply-chain/downloads.json
+inputs:
+  wwt:
+    description: Also install the WWT compiler's toolchain
+    default: "false"
+runs:
+  using: composite
+  steps:
+    # rustup verifies every component against the channel manifest; this pins the manifest itself.
+    - shell: bash
+      env:
+        WWT: ${{ inputs.wwt }}
+      run: |
+        repo="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        cd "$repo"
+        "$repo/tools/supply-chain/fetch.sh" rust-channel-1.97.0 "$RUNNER_TEMP/channel-1.97.0.toml"
+        rustup toolchain install
+        if [ "$WWT" = true ]; then
+          "$repo/tools/supply-chain/fetch.sh" rust-channel-1.99.0 "$RUNNER_TEMP/channel-1.99.0.toml"
+          rustup toolchain install 1.99.0 --profile minimal --target wasm32-unknown-unknown --component rust-src
+        fi

@@ -47,18 +47,14 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
+      - uses: ./first/bottleship/.github/actions/setup-bun
 
-      - name: Install pinned toolchain
-        run: |
-          cd first/bottleship && rustup toolchain install && cd -
-          rustup toolchain install 1.99.0 --profile minimal --target wasm32-unknown-unknown --component rust-src
-          wget -qO llvm.sh https://apt.llvm.org/llvm.sh
-          sudo bash llvm.sh 18
-          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
-          cargo install wasm-bindgen-cli --locked --version "$WASM_BINDGEN_VERSION"
+      - uses: ./first/bottleship/.github/actions/setup-clang
+      - uses: ./first/bottleship/.github/actions/setup-rust
+        with:
+          wwt: true
+      - name: Install wasm-bindgen CLI
+        run: first/bottleship/tools/supply-chain/cargo-install.sh wasm-bindgen-cli
 
       - name: Build and verify (first path)
         working-directory: first/bottleship

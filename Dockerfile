@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Build BottleShip and serve it (COOP/COEP + Range) with deploy/server.ts.
 # Requires the vendor/v86 submodule: git submodule update --init
 # CI publishes this image for each release as ghcr.io/ievans/bottleship (CONTRIBUTING.md, "Releases").

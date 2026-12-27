@@ -174,7 +174,7 @@ const targets: Record<string, Target> = {
             ], src);
             const wrapper = process.platform === "win32" ? "tools/rust-lld-wrapper.cmd" : "tools/rust-lld-wrapper";
             run("cargo", [
-                "rustc", "--release", "--target", WASM, "--",
+                "rustc", "--offline", "--release", "--target", WASM, "--",
                 "-C", `linker=${wrapper}`, "-C", "link-args=--import-table --global-base=4096", "-C", "link-args=build/zstddeclib.o",
                 "-C", "target-feature=+bulk-memory", "-C", "target-feature=+multivalue", "-C", "target-feature=+simd128",
             ], src, rustflags(src));
@@ -225,7 +225,7 @@ const targets: Record<string, Target> = {
             mkdirSync(out, { recursive: true });
             run("docker", ["build", "-t", "bottleship-ffmpeg-builder", dir], ROOT);
             run("docker", [
-                "run", "--rm", "-v", `${ROOT}:/project`, "-v", `${out}:/out`, "-w", "/project",
+                "run", "--rm", "--network", "none", "-v", `${ROOT}:/project`, "-v", `${out}:/out`, "-w", "/project",
                 "-e", "BS_FFMPEG_BUILD_DIR=/ffbuild", "-e", "BS_FFMPEG_OUT_DIR=/out", "-e", "SOURCE_DATE_EPOCH=0",
                 "bottleship-ffmpeg-builder", "bash", "tools/build-ffmpeg-decoder/build.sh",
             ], ROOT);

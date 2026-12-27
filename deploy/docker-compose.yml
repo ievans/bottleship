@@ -51,6 +51,8 @@ services:
     #   - "8090:5173"
 
 networks:
+  # Internal: the stand serves files and needs no route out. Attach your reverse proxy with
+  # `docker network connect bottleship-stand-edge <proxy container>`.
   proxy:
-    external: true
-    name: ${BS_PROXY_NETWORK:-proxy}
+    internal: true
+    name: ${BS_PROXY_NETWORK:-bottleship-stand-edge}

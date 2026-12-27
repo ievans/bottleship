@@ -1,49 +1,77 @@
 # Live development with Claude Code inside the container.
 #
 #   git submodule update --init            # vendor/v86 must exist on the host
-#   export CLAUDE_CODE_VERSION=<x.y.z>     # exact pin: npm view @anthropic-ai/claude-code version
-#   export ANTHROPIC_API_KEY=...           # or run `claude login` once inside (persists in a volume)
-#   docker compose -f docker-compose.dev.yml up -d --build
-#   docker compose -f docker-compose.dev.yml exec claude claude
+#   docker compose -f docker-compose.dev.yml up -d --build -V
 #
 # Open http://localhost:5174
 # Vite runs with HMR off (a reload restarts the guest), so reload the tab after Claude edits.
+#
+# The dev and claude containers have no route off the host. Claude Code needs the Anthropic API
+# (and GH_TOKEN needs GitHub); granting that is a separate, explicit step:
+#
+#   export ANTHROPIC_API_KEY=...           # or run `claude login` once inside (persists in a volume)
+#   docker compose -f docker-compose.dev.yml -f docker-compose.egress.yml up -d --build -V
+#   docker compose -f docker-compose.dev.yml exec claude claude
 services:
   dev:
     build: &build
       context: .
       dockerfile: Dockerfile.dev
-      args: { CLAUDE_CODE_VERSION: "${CLAUDE_CODE_VERSION:?pin an exact Claude Code version}" }
     working_dir: /workspace
-    command: sh -c "bun install --frozen-lockfile && exec bun run dev:mp"
-    ports:
-      - "127.0.0.1:5174:5174"   # loopback only: the dev server exposes the source tree and the relay
+    command: sh -c "mkdir -p public && cp -rn /opt/wasm/. . && exec bun run dev"
     volumes:
       - .:/workspace
-      - node_modules:/workspace/node_modules
+      # Anonymous, so `up -V` replaces it with the freshly built image's install.
+      - /workspace/node_modules
     environment:
       # inotify does not cross a bind mount from macOS/Windows hosts.
       - CHOKIDAR_USEPOLLING=${CHOKIDAR_USEPOLLING:-}
+    networks: [internal]
     restart: unless-stopped
 
   claude:
     build: *build
     working_dir: /workspace
-    command: sh -c "bun install --frozen-lockfile && exec sleep infinity"
+    command: sleep infinity
     volumes:
       - .:/workspace
       # Its own install: this container holds tokens and must not run code the dev
       # container's dependency scripts planted in a shared volume.
-      - node_modules_claude:/workspace/node_modules
+      - /workspace/node_modules
       - claude-home:/home/bun/.claude
     environment:
       - ANTHROPIC_API_KEY
       - GH_TOKEN
       - CHROME_PATH=/usr/bin/chromium
+    networks: [internal]
     depends_on: [dev]
     restart: unless-stopped
 
+  # Docker does not publish ports of a container that is only on an internal network, so this
+  # one carries the connection across. It runs nothing but the forwarder.
+  forward:
+    image: oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a
+    command: ["bun", "/opt/forward.ts", "5174", "dev", "5174"]
+    volumes:
+      - ./tools/dev-forward.ts:/opt/forward.ts:ro
+    ports:
+      - "127.0.0.1:5174:5174"   # loopback only: the dev server exposes the source tree and the relay
+    user: bun
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal, publish]
+    depends_on: [dev]
+    restart: unless-stopped
+
+networks:
+  internal:
+    internal: true
+  # Exists only so the port can be published. Without NAT its container gets no replies from
+  # the internet.
+  publish:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+
 volumes:
-  node_modules:
-  node_modules_claude:
   claude-home:

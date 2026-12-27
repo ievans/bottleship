@@ -1,0 +1,21 @@
+name: Set up clang 18.1.8
+description: The LLVM project's release, hash-pinned in tools/supply-chain/downloads.json
+runs:
+  using: composite
+  steps:
+    # The tarball is cached, not the unpacked tree, so a restored cache is hashed again.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/.cache/pinned-llvm
+        key: llvm-${{ hashFiles('**/tools/supply-chain/downloads.json') }}
+    - shell: bash
+      run: |
+        repo="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        mkdir -p ~/.cache/pinned-llvm "$RUNNER_TEMP/llvm" "$RUNNER_TEMP/tinfo"
+        "$repo/tools/supply-chain/fetch.sh" llvm ~/.cache/pinned-llvm/llvm.tar.xz
+        "$repo/tools/supply-chain/fetch.sh" libtinfo5 ~/.cache/pinned-llvm/libtinfo5.deb
+        tar -xJf ~/.cache/pinned-llvm/llvm.tar.xz -C "$RUNNER_TEMP/llvm" --strip-components=1 --wildcards '*/bin/clang*' '*/bin/lld' '*/bin/wasm-ld' '*/bin/llvm-*' '*/lib/clang/*'
+        # The release is built against ncurses 5, which Ubuntu 24.04 no longer ships.
+        dpkg-deb -x ~/.cache/pinned-llvm/libtinfo5.deb "$RUNNER_TEMP/tinfo"
+        echo "LD_LIBRARY_PATH=$RUNNER_TEMP/tinfo/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+        echo "$RUNNER_TEMP/llvm/bin" >> "$GITHUB_PATH"

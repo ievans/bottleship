@@ -1,0 +1,4 @@
+[install]
+# 30 days: bun will not resolve a release younger than this. The gate enforces the same age on
+# what is already locked (tools/validate-dependency-pins.ts).
+minimumReleaseAge = 2592000
