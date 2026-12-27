@@ -33,6 +33,14 @@ const MANGLED: ImportFn = { name: "?_Lock@_Mutex@std@@QAEXXZ" };
 const PLAIN: ImportFn = { name: "_spawnl" };
 
 describe("resolveImportBinding", () => {
+    it("binds a later importer to the shipped DLL already loaded, though HLE covers its imports", () => {
+        const b = resolveImportBinding("mss32.dll", [{ name: "_AIL_mem_alloc_lock@4" }], deps({
+            modules: ["mss32"], files: ["mss32"], known: { "mss32:_AIL_mem_alloc_lock@4": 1 },
+            isLoadedNatively: (n) => n === "mss32",
+        }));
+        expect(b).toEqual({ dllName: "mss32", aliasTarget: null, isThunked: false });
+    });
+
     it("an alias does not shadow the real DLL the app ships when it cannot cover the imports", () => {
         const b = resolveImportBinding("MSVCP71.dll", [MANGLED], deps({
             modules: ["msvcp90"], files: ["msvcp71"],

@@ -58,6 +58,8 @@ export interface ImportBindingDeps {
      * when none applies. When set it replaces the per-module coverage rule for that name.
      */
     processCrtChoice?(dllNameRaw: string): CrtChoice | undefined;
+    /** Is the shipped DLL of this name already mapped into the process? */
+    isLoadedNatively?(name: string): boolean;
     log(message: string): void;
     warn(message: string): void;
 }
@@ -172,6 +174,13 @@ export function resolveImportBinding(
                     `(${names}${uncovered.length > 5 ? ', …' : ''}), but the process binds this CRT to HLE — ` +
                     `following it rather than loading a second C runtime`);
             }
+        } else if (deps.isLoadedNatively?.(dllNameBeforeAlias)) {
+            // Windows binds every later importer to the module already loaded under this name.
+            // Splitting them leaves one half of a plugin registry (Miles' RIB) invisible to the other.
+            deps.log(`[PE] ${dllNameRaw}: the shipped DLL is already loaded — binding to it`);
+            isThunked = false;
+            dllName = dllNameBeforeAlias;
+            aliasTarget = null;
         } else if (uncovered.length > 0 && deps.findDllPath(dllNameBeforeAlias) !== null) {
             deps.warn(
                 `[PE] Thunked module "${dllName}" cannot cover ${uncovered.length}/${functions.length} ` +
