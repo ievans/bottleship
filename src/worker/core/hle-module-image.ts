@@ -43,6 +43,8 @@ export interface HleImageExport {
     name: string;
     /** Machine code for this export's body — 16 bytes from ThunkGenerator.allocateStubAt. */
     code: Uint8Array;
+    /** A longer x86 body; the 16-byte slot then only jumps to it. */
+    body?: Uint8Array;
     /**
      * 1-based export ordinal, when the descriptor declares a real one (e.g. an
      * ordinal-only import table like twitchsdk's). Omit for sequential assignment
@@ -131,8 +133,9 @@ function layoutImage(
     moduleName: string,
     exportNames: readonly string[],
     exportsForOrdinals: ReadonlyArray<{ ordinal?: number }> = exportNames.map(() => ({})),
+    bodyBytes = 0,
 ): ImageLayout {
-    const textSize = align(Math.max(exportNames.length, 1) * STUB_SIZE, SECTION_ALIGNMENT);
+    const textSize = align(Math.max(exportNames.length, 1) * STUB_SIZE + bodyBytes, SECTION_ALIGNMENT);
     const edataRva = TEXT_RVA + textSize;
 
     const dllNameBytes = asciiz(`${moduleName}.dll`);
@@ -164,6 +167,11 @@ function layoutImage(
     };
 }
 
+/** .text bytes a long body occupies, kept on stub-sized boundaries. */
+export function bodySlotBytes(body: Uint8Array | undefined): number {
+    return body ? align(body.length, STUB_SIZE) : 0;
+}
+
 /**
  * Bytes buildHleModuleImage would need for this export set. Callers check this BEFORE
  * allocating any stubs: a slot that cannot hold the image must leave no stub registered at
@@ -172,9 +180,10 @@ function layoutImage(
 export function hleModuleImageSize(
     moduleName: string,
     exports: ReadonlyArray<string | { name: string; ordinal?: number }>,
+    bodyBytes = 0,
 ): number {
     const asObjects = exports.map(e => typeof e === "string" ? { name: e } : e);
-    return layoutImage(moduleName, asObjects.map(e => e.name), asObjects).imageSize;
+    return layoutImage(moduleName, asObjects.map(e => e.name), asObjects, bodyBytes).imageSize;
 }
 
 /**
@@ -192,7 +201,8 @@ export function buildHleModuleImage(
     const {
         textSize, edataRva, functionsRva, namesRva, ordinalsRva,
         dllNameRva, nameRvas, dllNameBytes, nameBytes, edataSize, imageSize, ordinalPlan,
-    } = layoutImage(moduleName, exports.map(e => e.name), exports);
+    } = layoutImage(moduleName, exports.map(e => e.name), exports,
+        exports.reduce((sum, e) => sum + bodySlotBytes(e.body), 0));
 
     if (imageSize > slotSize) {
         throw new Error(
@@ -244,13 +254,23 @@ export function buildHleModuleImage(
     // (declared or synthesized, see planOrdinals) biased by Base.
     const eatIndexOf = (i: number): number => ordinalPlan.assigned[i] - ordinalPlan.base;
 
+    let bodyRva = TEXT_RVA + exports.length * STUB_SIZE;
     const exportAddresses = new Map<string, number>();
     const ordinalAddresses = new Map<number, number>();
     for (let i = 0; i < exports.length; i++) {
         // Stub BODIES stay packed sequentially in .text regardless of ordinal — only the
         // EAT's RVA slot (below) depends on it.
         const rva = TEXT_RVA + i * STUB_SIZE;
-        bytes.set(exports[i].code.subarray(0, STUB_SIZE), rva);
+        const { code, body } = exports[i];
+        if (body) {
+            bytes.set(body, bodyRva);
+            bytes.fill(0x90, rva, rva + STUB_SIZE);
+            bytes[rva] = 0xe9; // jmp rel32
+            view.setInt32(rva + 1, bodyRva - (rva + 5), true);
+            bodyRva += bodySlotBytes(body);
+        } else {
+            bytes.set(code.subarray(0, STUB_SIZE), rva);
+        }
         // Several names may alias one declared ordinal; the EAT and every name must agree.
         const target = ordinalPlan.slotToExportIndex[eatIndexOf(i)];
         exportAddresses.set(exports[i].name, (base + TEXT_RVA + target * STUB_SIZE) >>> 0);

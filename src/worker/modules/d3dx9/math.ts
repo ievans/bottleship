@@ -257,7 +257,6 @@ export function createMathExports(): Record<string, ThunkImplementation> {
         const q = readQuat(args[1] >>> 0);
         if (!q) return 0;
         const len = Math.hypot(q[0], q[1], q[2], q[3]);
-        if (len === 0) return 0;
         return writeQuat(pOut, q[0] / len, q[1] / len, q[2] / len, q[3] / len) ? pOut : 0;
     };
 
@@ -349,7 +348,7 @@ export function createMathExports(): Record<string, ThunkImplementation> {
         const v = readVec3(args[1] >>> 0);
         if (!v) return 0;
         const len = Math.hypot(v[0], v[1], v[2]);
-        if (len === 0) return 0;
+        if (len === 0) return writeVec3(pOut, 0, 0, 0) ? pOut : 0;
         return writeVec3(pOut, v[0] / len, v[1] / len, v[2] / len) ? pOut : 0;
     };
 
@@ -362,7 +361,6 @@ export function createMathExports(): Record<string, ThunkImplementation> {
         const y = v[0] * m[1] + v[1] * m[5] + v[2] * m[9] + m[13];
         const z = v[0] * m[2] + v[1] * m[6] + v[2] * m[10] + m[14];
         const w = v[0] * m[3] + v[1] * m[7] + v[2] * m[11] + m[15];
-        if (w === 0) return 0;
         return writeVec3(pOut, x / w, y / w, z / w) ? pOut : 0;
     };
 

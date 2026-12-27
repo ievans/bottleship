@@ -8,6 +8,7 @@ import { ThunkImplementation } from '../../core/thunking/thunk-dispatcher';
 import { Logger, LogCategory } from '../../core/logger';
 import { d3dx9Module } from '../../api/d3dx9.api';
 import { createMathExports } from './math';
+import { GUEST_MATH_BODIES } from './guest-math';
 import { createSurfaceExports } from './surfaces';
 import { createTextureExports } from './textures';
 import { createEffectExports, resetEffectState } from './effects';
@@ -48,6 +49,9 @@ export class D3dx9 implements IModule {
         this.exports['D3DXCheckVersion'] = () => 1;
 
         Object.assign(this.exports, createMathExports());
+        for (const [name, argBytes, code] of GUEST_MATH_BODIES) {
+            process.thunkGenerator.registerGuestBody(this.name, name, argBytes, code);
+        }
         Object.assign(this.exports, createSurfaceExports());
         Object.assign(this.exports, createTextureExports());
         Object.assign(this.exports, createEffectExports(process));

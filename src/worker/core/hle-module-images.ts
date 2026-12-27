@@ -325,7 +325,8 @@ export function materializeHleModuleImages(process: any): void {
         // the image cannot fit would leave live stub registrations pointing into memory that
         // is never published. The check is over every declared export, so it can only be
         // conservative — an export skipped below shrinks the image, never grows it.
-        if (hleModuleImageSize(name, declared) > HLE_IMAGE_SLOT_SIZE) {
+        const bodyBytes = generator.guestBodySizes(name).reduce((sum: number, size: number) => sum + Math.ceil(size / 16) * 16, 0);
+        if (hleModuleImageSize(name, declared, bodyBytes) > HLE_IMAGE_SLOT_SIZE) {
             Logger.warn(LogCategory.SYSTEM,
                 `[HleImages] ${name}: ${declared.length} exports exceed the 0x${HLE_IMAGE_SLOT_SIZE.toString(16)} slot — no image`);
             continue;
@@ -374,7 +375,9 @@ export function materializeHleModuleImages(process: any): void {
                 const { code } = alias ?? generator.allocateStubAt(
                     address, name, fn.name, args, fn.callingConvention, cleanup,
                 );
-                exports.push({ name: fn.name, code, ordinal: fn.ordinal });
+                const body = generator.guestBody(name, fn.name,
+                    generator.getStubByAddress(address)?.stackCleanupBytes);
+                exports.push({ name: fn.name, code, body, ordinal: fn.ordinal });
             } catch (e) {
                 Logger.verbose(LogCategory.SYSTEM, `[HleImages] ${name}:${fn.name} not stubbable — ${e}`);
             }
