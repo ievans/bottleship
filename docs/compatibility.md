@@ -210,7 +210,8 @@ have no multiplayer. Cold start is slow on the Pi (RollerCoaster Tycoon ~4 minut
 SimCity 3000 ~2 minutes).
 Civilization III was re-checked on 2026-12-27 (software WebGL2) from its own GOG launcher:
 intro, menu music, Quick Start, founding a city, turns, and saving then loading in a fresh
-worker.
+worker. Two BottleShip players on one local LAN server also found, joined and started a game,
+founded a city each and advanced a turn.
 
 † The MCIWnd and DirectMusic runtime was imported from LinusU's full-game branch,
 with targeted stack, stream, lifetime and parser regressions. The October 12 integration
