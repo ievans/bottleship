@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/ievans/bottleship/compare/v0.12.1...v0.12.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **lan:** stop dropping game packets sent back to back ([#210](https://github.com/ievans/bottleship/issues/210)) ([3b6c171](https://github.com/ievans/bottleship/commit/3b6c171543ab97d573e6571df04a960cc96df3fe))
+
 ## [0.12.1](https://github.com/ievans/bottleship/compare/v0.12.0...v0.12.1) (2026-12-27)
 
 
