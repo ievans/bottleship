@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.12.1](https://github.com/ievans/bottleship/compare/v0.12.0...v0.12.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **audio:** ask for a click when the browser holds sound back ([#209](https://github.com/ievans/bottleship/issues/209)) ([4b0e8f0](https://github.com/ievans/bottleship/commit/4b0e8f00b8b0e6201e5b20e27153c6f1cbc859d5))
+* **repack:** import GOG install-script registry actions for the installed language ([9ee8462](https://github.com/ievans/bottleship/commit/9ee84629c3b3ae267df854396f04e97891028cc7))
+* start and sound Civilization III Complete ([#207](https://github.com/ievans/bottleship/issues/207)) ([250d6dc](https://github.com/ievans/bottleship/commit/250d6dc0899fe34f51c1fd168c86240397b56f8c))
+* **wwt:** count loop/loope/loopne in cx under a 0x67 prefix ([4683cd1](https://github.com/ievans/bottleship/commit/4683cd1212569401e800cc2c65f96c5ba4233452))
+* **wwt:** fix the RollerCoaster Tycoon startup crash ([19e7a87](https://github.com/ievans/bottleship/commit/19e7a874d6b92d4ba696d3eb012a1c26f085abbe))
+
 ## [0.12.0](https://github.com/ievans/bottleship/compare/v0.11.1...v0.12.0) (2026-12-26)
 
 
