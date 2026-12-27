@@ -828,7 +828,7 @@ export async function finalizeBundle(args: FinalizeArgs): Promise<FinalizeResult
     const cacheKey = gameIdToContainerDir(gameId) + ".wgb";
     const dir = await bs.getDirectoryHandle(args.destination === "download" ? WIZARD_DIR : "wgb-cache", { create: true });
     const handle = await dir.getFileHandle(args.destination === "download" ? "export-" + crypto.randomUUID() + ".wgb" : cacheKey, { create: true });
-    const writable = await handle.createWritable();
+    const writable = await openBundleWritable(handle);
     const total = sources.reduce((n, e) => n + e.source.size, 0);
     try {
         await writeZipStream(sources, { write: async (bytes, at) => { await writable.seek(at); await writable.write(asWriteChunk(bytes)); } },
@@ -847,6 +847,16 @@ export async function finalizeBundle(args: FinalizeArgs): Promise<FinalizeResult
     report(100, "Done");
     return { destination: args.destination, gameId, suggestedFilename, file,
         ...(args.destination === "download" ? {} : { cacheKey }) };
+}
+
+/** A running game holds a sync access handle on its cached bundle, which refuses any other writer. */
+export async function openBundleWritable(handle: FileSystemFileHandle): Promise<FileSystemWritableFileStream> {
+    try {
+        return await handle.createWritable();
+    } catch (err) {
+        if ((err as DOMException).name !== "NoModificationAllowedError") throw err;
+        throw new Error("This game is open in another BottleShip tab. Close that tab, then try again.");
+    }
 }
 
 export async function stagedFile(stagedPath: string): Promise<File> {
