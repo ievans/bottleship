@@ -61,3 +61,4 @@ is still listed, under its file name and without a description. Names are case-s
 | SimCity 3000 (Unlimited) | `simcity-3000-unlimited.wgb` |
 | RollerCoaster Tycoon (Deluxe) | `rollercoaster-tycoon-deluxe.wgb` |
 | Battlefield 1942 (Your own copy) | `bf1942.wgb` |
+| Star Wars: Battlefront (Your own copy) | `star-wars-battlefront.wgb` |
