@@ -7,5 +7,14 @@
         "screenResolution": { "width": 640, "height": 480, "bpp": 16 }
       }
     }
+  },
+  "1668107107": {
+    "comment": "Star Wars Battlefront (2004): under a Win9x version the keyboard handler takes a path that writes through a bad pointer on the first key press. Its movies use custom Bink I/O callbacks that need the shipped binkw32.dll",
+    "manifest": {
+      "emulator": {
+        "osVersion": { "major": 5, "minor": 1, "build": 2600, "platformId": 2 },
+        "appDirDlls": ["binkw32.dll"]
+      }
+    }
   }
 }
