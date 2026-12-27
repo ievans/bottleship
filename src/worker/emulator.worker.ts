@@ -158,6 +158,7 @@ import { Shcore } from "./modules/shcore";
 import { Kernelbase } from "./modules/kernelbase";
 import { XInput1_3 } from "./modules/xinput1_3";
 import { Netapi32 } from "./modules/netapi32";
+import { Sensapi } from "./modules/sensapi";
 import { ImageHlp } from "./modules/imagehlp";
 import { DbgHelp } from "./modules/dbghelp";
 import { Wininet } from "./modules/wininet";
@@ -2985,6 +2986,7 @@ const initEmulator = async (canvas: OffscreenCanvas, previousWwt?: WwtEmulator) 
       const kernelbase = new Kernelbase();
       const xinput1_3 = new XInput1_3();
       const netapi32 = new Netapi32();
+      const sensapi = new Sensapi();
       const psapi = new Psapi();
       const imagehlp = new ImageHlp();
       const ifc20 = new IFC20();
@@ -3107,6 +3109,7 @@ const initEmulator = async (canvas: OffscreenCanvas, previousWwt?: WwtEmulator) 
       kernelbase.initialize(process);
       xinput1_3.initialize(process);
       netapi32.initialize(process);
+      sensapi.initialize(process);
 
       process.registerModule(kernel32.name, kernel32);
       process.registerModule(ntdll.name, ntdll);
@@ -3181,6 +3184,7 @@ const initEmulator = async (canvas: OffscreenCanvas, previousWwt?: WwtEmulator) 
       process.registerModule(kernelbase.name, kernelbase);
       process.registerModule(xinput1_3.name, xinput1_3);
       process.registerModule(netapi32.name, netapi32);
+      process.registerModule(sensapi.name, sensapi);
       process.registerModule(imagehlp.name, imagehlp);
       const dbghelp = new DbgHelp(process);
       dbghelp.initialize(process);
@@ -3269,6 +3273,7 @@ const initEmulator = async (canvas: OffscreenCanvas, previousWwt?: WwtEmulator) 
       process.dispatcher.registerModule(kernelbase.name, kernelbase.exports);
       process.dispatcher.registerModule(xinput1_3.name, xinput1_3.exports);
       process.dispatcher.registerModule(netapi32.name, netapi32.exports);
+      process.dispatcher.registerModule(sensapi.name, sensapi.exports);
       process.dispatcher.registerModule(imagehlp.name, imagehlp.exports);
       process.dispatcher.registerModule(dbghelp.name, dbghelp.exports);
       for (const dll of [ifc20.name, ...ifc20.aliases]) process.dispatcher.registerModule(dll, ifc20.exports);
