@@ -1,4 +1,5 @@
 """Export pinned WebWindows sources without changing the submodule checkout."""
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -8,6 +9,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 SUBMODULE = "vendor/webwindows"
 CRATES_IO_INDEX = "index.crates.io-1949cf8c6b5b557f"
+PATCHES = Path(__file__).resolve().parent / "patches"
 UPSTREAM_REVISION = "5c845c1b45659cfb5ed00a0da5d3870025c022f3"
 PROTECTED_REVISION = "7c7bc85061fdfbb5a63dd9b6e222370e16023ccb"
 
@@ -46,3 +48,11 @@ def export_source(revision, workspace, *paths):
         archive.seek(0)
         with tarfile.open(fileobj=archive) as tar:
             tar.extractall(workspace, filter="data")
+
+    # BottleShip's fixes on top of the fork. The upstream reference build stays untouched.
+    if revision != UPSTREAM_REVISION:
+        for patch in sorted(PATCHES.glob("*.patch")):
+            # The ceiling keeps git from finding a repository above the workspace, where it
+            # would skip the patch without an error.
+            env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(Path(workspace).resolve().parent))
+            subprocess.run(["git", "apply", str(patch)], cwd=workspace, env=env, check=True)
