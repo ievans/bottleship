@@ -137,6 +137,8 @@ function needsAudioResume(state: string): boolean {
   return state === "suspended" || state === "interrupted";
 }
 
+const BLOCKED_REPORT_DELAY_MS = 500;
+
 export class AudioEngine {
   private context: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
@@ -177,6 +179,8 @@ export class AudioEngine {
   private guestPaused: Set<number> = new Set();
   private sampleMeta: Map<number, SampleMeta> = new Map();
   onEnded: ((id: number) => void) | null = null;
+  /** The browser is holding audio back until a gesture, so the play cursor is frozen. */
+  onBlockedChange: ((blocked: boolean) => void) | null = null;
   onStatusChange: ((id: number, status: "started" | "error", error?: string) => void) | null = null;
   onPosition: ((id: number, positionFrames: number, remainingPasses?: number, generation?: number) => void) | null = null;
 
@@ -189,7 +193,10 @@ export class AudioEngine {
       // (→ SAB play cursor → any audio-gated game logic) keeps advancing. Before the
       // first gesture the resume is gesture-gated, so we skip it (the gesture
       // listeners in armAutoResume() handle the initial unlock).
+      // An allowed context also reads "suspended" for a moment after construction.
+      setTimeout(() => this.reportBlocked(), BLOCKED_REPORT_DELAY_MS);
       this.context.addEventListener("statechange", () => {
+        this.reportBlocked();
         const ctx = this.context;
         if (!ctx || !needsAudioResume(ctx.state) || this.userPaused) return;
         if (typeof document !== "undefined" && document.hidden) return;
@@ -201,6 +208,11 @@ export class AudioEngine {
     // if the host never called armAutoResume() explicitly.
     this.armAutoResume();
     return this.context;
+  }
+
+  private reportBlocked(): void {
+    const ctx = this.context;
+    this.onBlockedChange?.(!!ctx && !this.userPaused && needsAudioResume(ctx.state));
   }
 
   /**
