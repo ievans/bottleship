@@ -39,3 +39,19 @@ test("running-context requests share source restoration", async () => {
     finishReady();
     await Promise.all([first, second]);
 });
+
+test("a context the browser keeps suspended is reported as blocked, a running or UI-paused one is not", () => {
+    const engine = new AudioEngine();
+    const seen: boolean[] = [];
+    engine.onBlockedChange = (blocked) => seen.push(blocked);
+    const report = () => (engine as unknown as { reportBlocked(): void }).reportBlocked();
+    const context = { state: "suspended" };
+    Object.assign(engine, { context });
+    report();
+    context.state = "running";
+    report();
+    context.state = "suspended";
+    Object.assign(engine, { userPaused: true });
+    report();
+    expect(seen).toEqual([true, false, false]);
+});

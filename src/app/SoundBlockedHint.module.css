@@ -1,0 +1,18 @@
+.hint {
+  position: absolute;
+  left: 50%;
+  top: max(16px, env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  z-index: 6;
+  width: max-content;
+  max-width: 92%;
+  padding: 12px 18px;
+  border-radius: var(--r-md, 10px);
+  border: 1px solid var(--amber, #f6a623);
+  background: rgba(7, 13, 17, 0.96);
+  box-shadow: var(--sh-2, 0 12px 30px rgba(0, 0, 0, 0.5));
+  color: var(--fg-1, #e9f4f4);
+  font-family: var(--font-body);
+  font-size: var(--fs-base, 0.94rem);
+  cursor: pointer;
+}

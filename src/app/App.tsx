@@ -101,6 +101,7 @@ import {
 import { setHapticsEnabled } from "../input/haptics";
 import { TouchFirstRunHint } from "./TouchFirstRunHint";
 import { SlowExecutionHint, type PerfHint } from "./SlowExecutionHint";
+import { SoundBlockedHint } from "./SoundBlockedHint";
 import type { HostAction } from "../input/bindings";
 
 async function writeOpfsFile(dir: FileSystemDirectoryHandle, name: string, blob: Blob): Promise<void> {
@@ -374,6 +375,7 @@ export default function App() {
   const [engine, setEngine] = useState<Engine>();
   const [statsOverlayEnabled, setStatsOverlayEnabled] = useState(false);
   const [perfHint, setPerfHint] = useState<PerfHint | null>(null);
+  const [soundBlocked, setSoundBlocked] = useState(false);
   const dismissPerfHint = useCallback(() => setPerfHint(null), []);
   const [fpuStrictEnabled, setFpuStrictEnabled] = useState(false);
   const [messageBox, setMessageBox] = useState<MessageBoxRequest | null>(null);
@@ -1444,6 +1446,7 @@ export default function App() {
     // SUSPENDED under the autoplay policy → frozen AudioWorklet/SAB play cursor →
     // audio-gated guest logic silently stalls when autoplay policy blocks the AudioContext.
     audioEngine.armAutoResume();
+    audioEngine.onBlockedChange = setSoundBlocked;
     audioEngine.onEnded = (id: number) => {
       if (globalWorker) {
         globalWorker.postMessage({ type: "audio_ended", id });
@@ -3558,6 +3561,7 @@ export default function App() {
             edgeToEdge={immersive}
           />
         )}
+        {workerStatus === "ready" && soundBlocked && <SoundBlockedHint />}
         {workerStatus === "ready" && perfHint && (
           <SlowExecutionHint
             hint={perfHint}
