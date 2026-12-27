@@ -15,6 +15,8 @@ The optional `vendor/webwindows` submodule points to the [BottleShip WebWindows 
 
 The fast source is pinned by the submodule entry in the BottleShip commit. The protected source is pinned in [source.py](source.py) and lives in the same repository. Both build scripts export the committed source to a temporary directory, including the applicable Cargo lockfile. Make compiler changes in the fork, then update the corresponding pin and Wasm together in BottleShip.
 
+A fix that is not in the fork yet goes in [patches](patches) as a git diff. Both build scripts apply it to the exported BottleShip source, and leave the upstream reference build as it is. Move the fix to the fork and delete the patch when you can.
+
 The default BottleShip build uses the checked-in providers. Initialize the submodule when rebuilding either provider.
 
 ```sh
