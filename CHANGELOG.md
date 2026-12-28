@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/ievans/bottleship/compare/v0.12.4...v0.13.0) (2026-12-28)
+
+
+### Features
+
+* **library:** add the Battlefront cover and explain a locked bundle ([#217](https://github.com/ievans/bottleship/issues/217)) ([2addd43](https://github.com/ievans/bottleship/commit/2addd43983d07318e7b18eb07e8c925684fd474f))
+
 ## [0.12.4](https://github.com/ievans/bottleship/compare/v0.12.3...v0.12.4) (2026-12-27)
 
 
