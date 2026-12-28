@@ -1,3 +1,4 @@
+import { lanTraffic } from "../net/lan-traffic";
 import { normalizeNetworkConfig, type NetworkConfig } from "../../network-config";
 import { LanNetwork, type LanPortRegistry, type NetTransport, type LanState, type LanSocketError, type LanPortDisconnect, type RawDeliveryTarget } from "../net/lan-network";
 import { RelayLink, type RelayLinkOptions } from "../net/relay-link";
@@ -676,7 +677,7 @@ export class RootNetworkNamespace implements ProcessNetworkNamespace {
                     if (tcp) this.backplane.send(datagram.dstPort, datagram.node, datagram.srcPort,
                         encodeTcpFrame(RST, tcp.dstId, tcp.srcId, 10055), datagram.proto);
                     this.drop(slot, client.epoch, "Process network receive queue exceeded");
-                }
+                } else lanTraffic.drop("process receive queue was full");
                 continue;
             }
             const copy = frame.slice();

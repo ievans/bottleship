@@ -3,6 +3,7 @@
  * ABI semantics follow Winsock 1.1/2; TCP here is a private reliable LAN protocol,
  * not an IP/TCP wire implementation. No guest memory is retained by this layer.
  */
+import { lanTraffic } from "../net/lan-traffic";
 import { lanNetwork, type LanNetwork, type LanEndpoint, type LanDatagram, ipv4ToNode, nodeToIpv4,
     IPX_NETNUM, IPX_MAX_PAYLOAD, UDP_MAX_PAYLOAD, UDP6_MAX_PAYLOAD } from "../net/lan-network";
 import { copyLocalUdpContext, type LocalUdpContext, type LocalUdpEndpoint } from "../net/local-udp-context";
@@ -1349,7 +1350,10 @@ export class WsaSocketTable {
                     (s.peer.ip6 && presented.ip6 && !same(s.peer.ip6, presented.ip6)))) continue;
                 const ipUdp = s.type === 2 && (s.af === 2 || s.af === 23);
                 const dataCount = ipUdp ? this.udpReceiveQueues.get(s.id)?.dataCount ?? 0 : s.packets.length;
-                if (dataCount >= PACKET_LIMIT || (!ipUdp && s.available + data.length > s.receiveLimit)) continue;
+                if (dataCount >= PACKET_LIMIT || (!ipUdp && s.available + data.length > s.receiveLimit)) {
+                    lanTraffic.drop("game socket queue was full");
+                    continue;
+                }
                 let ipxHeader: Uint8Array | undefined;
                 if (proto === PROTO_IPX) {
                     ipxHeader = new Uint8Array(30); const header = new DataView(ipxHeader.buffer);
@@ -1358,7 +1362,7 @@ export class WsaSocketTable {
                     header.setUint16(16, port); ipxHeader.set(IPX_NETNUM, 18); ipxHeader.set(from.node, 22); header.setUint16(28, from.port);
                 }
                 const received = { from: presented, data: data.slice(), ipxHeader };
-                if (ipUdp) { if (!this.enqueueUdp(s, received)) continue; }
+                if (ipUdp) { if (!this.enqueueUdp(s, received)) { lanTraffic.drop("game socket receive buffer was full"); continue; } }
                 else { s.packets.push(received); s.available += data.length; }
                 this.event(s, FD_READ);
             }
