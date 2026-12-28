@@ -44,6 +44,22 @@ async function readManifest(file: File): Promise<Record<string, any> | null> {
 /** Cover object URLs by cache key — reused across refreshes, revoked when the bundle changes. */
 const coverUrlCache = new Map<string, { stamp: string; url: string }>();
 
+/** Site covers for added games whose bundle carries none (public/covers/imported.json). */
+async function loadImportedCovers(): Promise<Record<string, unknown>> {
+  try {
+    const resp = await fetch("/covers/imported.json");
+    return resp.ok ? await resp.json() : {};
+  } catch {
+    return {};
+  }
+}
+
+export function importedCover(covers: Record<string, unknown>, name: string): string | undefined {
+  const key = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const url = Object.hasOwn(covers, key) ? covers[key] : undefined;
+  return typeof url === "string" ? url : undefined;
+}
+
 /**
  * Manifest + in-bundle cover for a library card, in one archive session.
  * The cover (manifest.meta.cover, ROM-relative e.g. "rom/cover.png" or "cover.png")
@@ -154,6 +170,7 @@ export async function listAddedGames(excludeKeys: Set<string> = new Set()): Prom
   try {
     const cacheDir = await (await bottleshipDir()).getDirectoryHandle("wgb-cache");
     const overrides = await loadOverrides();
+    const covers = await loadImportedCovers();
     const out: AddedGame[] = [];
     for await (const [name, handle] of (cacheDir as any).entries()) {
       if (handle.kind !== "file") continue;
@@ -165,13 +182,14 @@ export async function listAddedGames(excludeKeys: Set<string> = new Set()): Prom
       const manifestName = manifest?.name;
       const display = overrideName || (typeof manifestName === "string" && manifestName.trim()) || prettifyKey(name);
       const meta = manifest?.meta ?? {};
+      const cover = coverUrl ?? (typeof manifestName === "string" ? importedCover(covers, manifestName) : undefined);
       out.push({
         key: name,
         name: display,
         url: `/apps/byo/${name}`,
         ...(typeof meta.developer === "string" ? { developer: meta.developer } : {}),
         ...(typeof meta.year === "number" ? { year: meta.year } : {}),
-        ...(coverUrl ? { coverUrl } : {}),
+        ...(cover ? { coverUrl: cover } : {}),
       });
     }
     out.sort((a, b) => a.name.localeCompare(b.name));

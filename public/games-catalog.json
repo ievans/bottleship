@@ -626,5 +626,18 @@
     "genre": "FPS",
     "ownCopy": true,
     "enabled": true
+  },
+  {
+    "id": "star-wars-battlefront",
+    "name": "Star Wars: Battlefront",
+    "subtitle": "Your own copy",
+    "wgbUrl": "/apps/star-wars-battlefront.wgb",
+    "coverUrl": "/covers/star-wars-battlefront-box.jpg",
+    "description": "Ground and air battles across the films' planets, against bots or over LAN.",
+    "year": "2004",
+    "genre": "FPS",
+    "gogUrl": "https://www.gog.com/en/game/star_wars_battlefront",
+    "ownCopy": true,
+    "enabled": true
   }
 ]
