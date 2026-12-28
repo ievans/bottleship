@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/ievans/bottleship/compare/v0.13.0...v0.14.0) (2026-12-28)
+
+
+### Features
+
+* **lan:** log packet gaps and drops to the browser console ([#219](https://github.com/ievans/bottleship/issues/219)) ([4e7ab5e](https://github.com/ievans/bottleship/commit/4e7ab5e21d1d71df979b1aa781130963f48754ce))
+
 ## [0.13.0](https://github.com/ievans/bottleship/compare/v0.12.4...v0.13.0) (2026-12-28)
 
 
