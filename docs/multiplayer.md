@@ -171,3 +171,17 @@ and keeps the calling thread waiting until the page replies
 follows `set_network` alone, as before. The BottleShip page answers the prompt
 unattended with `?lanConsent=auto` (the URL's or saved room, else a new one); the
 harness verb `networkConsent("create" | "join" | "offline")` answers an open one.
+
+## Diagnosing lag or a failed join
+
+Each browser writes `[LAN]` lines to its console (DevTools, **Console**, filter for `[LAN]`):
+
+- which transport reached the relay (`polling` or `websocket`);
+- silences of 300 ms or more that interrupt a steady stream of packets to or from another player;
+- every five seconds during traffic, totals since the page loaded for each player;
+- packets this browser refused to send or dropped because a queue was full.
+
+The lines hold counts, timings and virtual LAN addresses, never game data. Save both players'
+consoles from the same session. A silence in "received" on one side that matches a silence in "sent"
+on the other means the sender paused; without that match, the network held the packets up. For the
+relay's side, set `"logConnections": true` in its config file.

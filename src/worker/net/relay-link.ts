@@ -3,6 +3,7 @@ import type { ClientEvents, ServerEvents, LanReady } from "./netplay-wire";
 import { readRoomCommsEvent, readRoomCommsRequest, type RoomCommsUpdate } from "../../../packages/lan/src/room-comms";
 import { PROTOCOL_VERSION, WIRE_DGRAM_MULTICAST4, PROTO_DIRECTPLAY, isTcpProtocol, asBytes, decodeDatagram, isLanNode, nodeToIpv4 } from "./netplay-wire";
 import { LanNetwork, type NetTransport } from "./lan-network";
+import { lanTraffic } from "./lan-traffic";
 import { UdpHostLeaseRpc, type UdpHostLease } from "./udp-host-lease-rpc";
 import { TcpHostLeaseRpc, type TcpHostLease } from "./tcp-host-lease-rpc";
 import { copyTcpHostCapability, validTcpHostOpenRequest, type TcpHostOpenRequest } from "./netplay-wire";
@@ -121,6 +122,9 @@ export class RelayLink implements NetTransport {
         const origin = options.origin ?? (globalThis as { location?: { origin?: string } }).location?.origin;
         this.deadline = setTimeout(() => this.failInitial(new Error("LAN server readiness timed out")), timeout);
         this.socket.on("connect", () => {
+            const engine = this.socket.io.engine;
+            console.info(`[LAN] relay connected over ${engine.transport.name}`);
+            engine.once("upgrade", transport => console.info(`[LAN] relay upgraded to ${transport.name}`));
             this.socket.io.engine.on("drain", () => {
                 this.flushVoice();
                 this.flush();
@@ -144,12 +148,14 @@ export class RelayLink implements NetTransport {
             const bytes = asBytes(input);
             if (!bytes || (generation !== undefined && !validBindingGeneration(generation))) return;
             if (bytes[0] === WIRE_DGRAM_MULTICAST4) {
-                const datagram = decodeDatagram(bytes);
+                const multicast = decodeDatagram(bytes);
                 // Backplane overrides receiveFrame to enter the trusted local
                 // broker. Validate remote multicast before that trust boundary.
-                if (!this.net.udpMulticast4V1 || !datagram?.multicast4 || !isLanNode(datagram.node)
-                    || this.net.isSelf(datagram.node) || datagram.multicast4.interfaceIndex !== 2 || datagram.multicast4.ttl === 0) return;
+                if (!this.net.udpMulticast4V1 || !multicast?.multicast4 || !isLanNode(multicast.node)
+                    || this.net.isSelf(multicast.node) || multicast.multicast4.interfaceIndex !== 2 || multicast.multicast4.ttl === 0) return;
             }
+            const datagram = decodeDatagram(bytes);
+            if (datagram) lanTraffic.count(datagram.node, "received");
             this.net.receiveFrame(bytes, false, generation);
         });
         this.socket.on("peerLeft", peer => {
@@ -205,9 +211,15 @@ export class RelayLink implements NetTransport {
         if (!this.enqueue({kind:"release",port,proto,generation},16)) this.abortTransport();
     }
     send(frame: Uint8Array<ArrayBuffer>,generation=0): boolean {
-        const engine = this.socket.io.engine;
         const datagram = decodeDatagram(frame);
-        if (!datagram || this.closed || !this.online || !this.socket.connected || !engine || (datagram.multicast4 && !this.net.udpMulticast4V1)) return false;
+        if (!datagram) return false;
+        const accepted = this.transmit(frame, datagram, generation);
+        lanTraffic.count(datagram.node, accepted ? "sent" : "refused");
+        return accepted;
+    }
+    private transmit(frame: Uint8Array<ArrayBuffer>, datagram: NonNullable<ReturnType<typeof decodeDatagram>>, generation: number): boolean {
+        const engine = this.socket.io.engine;
+        if (this.closed || !this.online || !this.socket.connected || !engine || (datagram.multicast4 && !this.net.udpMulticast4V1)) return false;
         const reliable = isTcpProtocol(datagram.proto) || datagram.proto === PROTO_DIRECTPLAY;
         if (reliable) {
             return this.enqueue({kind:"frame",frame:frame.slice(),generation:generation||undefined},frame.byteLength);
