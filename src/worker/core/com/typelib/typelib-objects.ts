@@ -3,12 +3,15 @@ import { System } from "../../system";
 import { ThunkImplementation } from "../../thunking/thunk-dispatcher";
 import { Logger, LogCategory } from "../../logger";
 import { Mem } from "../../memory/mem-accessor";
+import { isValidAddress } from "../../memory/address-guard";
 import { allocateComObject } from "../com-memory";
 import { installComVtable, ComVtableMethod } from "../install-com-vtable";
 import {
     TYPELIBATTR_SIZE,
     TYPEATTR_SIZE,
     TKIND_COCLASS,
+    TKIND_DISPATCH,
+    TKIND_INTERFACE,
     TypeLibDescriptor,
     TypeInfoDescriptor,
     normalizeGuid,
@@ -17,6 +20,9 @@ import {
     SYS_WIN32,
 } from "./typelib-types";
 import { SUN_TYPELIB, matchSunTypeLibPath } from "./sun-tlb";
+import { findTypeLibResource, parseMsftTypeLib } from "./msft-tlb";
+import { findMember, invokeMember } from "./dispatch-invoke";
+import { runGuestRoutine } from "../../thunking/guest-routine";
 
 const S_OK = 0x00000000;
 const E_POINTER = 0x80004003;
@@ -25,6 +31,11 @@ const E_INVALIDARG = 0x80070057;
 const E_OUTOFMEMORY = 0x8007000e;
 const TYPE_E_ELEMENTNOTFOUND = 0x8002802b;
 const E_NOTIMPL = 0x80004001;
+const DISP_E_MEMBERNOTFOUND = 0x80020003;
+const DISP_E_UNKNOWNNAME = 0x80020006;
+const MEMBERID_NIL = 0xffffffff;
+const TYPEFLAG_FDUAL = 0x40;
+const HREFTYPE_DUAL_VTABLE = 0xfffffffe;
 
 const IID_IUNKNOWN = "00000000-0000-0000-c000-000000000046";
 const IID_ITYPELIB = "00020402-0000-0000-c000-000000000046";
@@ -83,12 +94,30 @@ export class TypeLibRuntime {
     resolveDescriptor(path: string): TypeLibDescriptor | null {
         const key = path.replace(/\\/g, "/").split("/").pop()?.toLowerCase() ?? "";
         if (matchSunTypeLibPath(path)) return SUN_TYPELIB;
-        return this.descriptorsByPath.get(key) ?? null;
+        return this.descriptorsByPath.get(key) ?? this.fromLoadedModule(path);
+    }
+
+    /** "server.dll" or "server.dll\\2": the TYPELIB resource of an image already mapped. */
+    private fromLoadedModule(path: string): TypeLibDescriptor | null {
+        const parts = path.split(/[\\/]/);
+        const index = /^\d+$/.test(parts[parts.length - 1] ?? "") ? Number(parts.pop()) : 1;
+        const name = parts[parts.length - 1] ?? "";
+        const module = this.process.moduleRegistry.getByName(name);
+        if (!module) return null;
+        const resource = findTypeLibResource(this.process.getCurrentMemory(), module.baseAddress, index);
+        const desc = resource ? parseMsftTypeLib(resource, path) : null;
+        if (desc) {
+            desc.name = name.replace(/\.[^.]*$/, "");
+            this.descriptorsByPath.set(name.toLowerCase(), desc);
+        }
+        return desc;
     }
 
     resolveByLibId(libid: string): TypeLibDescriptor | null {
         const norm = normalizeGuid(libid);
-        if (norm === normalizeGuid(SUN_TYPELIB.libid)) return SUN_TYPELIB;
+        for (const desc of this.descriptorsByPath.values()) {
+            if (normalizeGuid(desc.libid) === norm) return desc;
+        }
         return null;
     }
 
@@ -167,10 +196,14 @@ export class TypeLibRuntime {
         writeGuidToMem(mem, addr, entry.guid);
         const view = new DataView(mem.buffer, mem.byteOffset, mem.byteLength);
         view.setUint32(addr + 16, SUN_TYPELIB.lcid, true);
-        view.setUint32(addr + 32, entry.kind, true);
-        view.setUint16(addr + 36, 0, true);
-        view.setUint16(addr + 38, 0, true);
-        view.setUint16(addr + 40, entry.kind === TKIND_COCLASS ? 1 : 0, true);
+        view.setUint32(addr + 24, MEMBERID_NIL, true);
+        view.setUint32(addr + 28, MEMBERID_NIL, true);
+        view.setUint32(addr + 40, entry.kind, true);
+        view.setUint16(addr + 44, entry.funcs?.length ?? 0, true);
+        view.setUint16(addr + 48, entry.implCount ?? (entry.kind === TKIND_COCLASS ? 1 : 0), true);
+        view.setUint16(addr + 50, entry.vtableBytes ?? 0, true);
+        view.setUint16(addr + 52, 4, true);
+        view.setUint16(addr + 54, entry.typeFlags ?? 0, true);
         return addr;
     }
 
@@ -522,6 +555,74 @@ export class TypeLibRuntime {
 
         const notImpl: ThunkImplementation = () => E_NOTIMPL;
 
+        const getIdsOfNames: ThunkImplementation = (_ctx, mem, args) => {
+            const [thisPtr, rgszNames, count, pMemId] = args.map(a => a >>> 0);
+            const state = self.getTypeInfoState(thisPtr!);
+            if (!state) return 0x80004005;
+            if (!count || !isValidAddress(mem, rgszNames!, count * 4, "r") || !isValidAddress(mem, pMemId!, count * 4, "rw")) {
+                return E_INVALIDARG;
+            }
+            const nameAt = (i: number) => {
+                let text = "";
+                for (let p = Mem.readUint32(rgszNames! + i * 4) ?? 0; p && text.length < 256; p += 2) {
+                    const ch = Mem.readUint16(p);
+                    if (!ch) break;
+                    text += String.fromCharCode(ch);
+                }
+                return text.toLowerCase();
+            };
+            for (let i = 0; i < count; i++) Mem.writeUint32(pMemId! + i * 4, MEMBERID_NIL);
+            const member = state.entry.funcs?.find(f => f.name.toLowerCase() === nameAt(0));
+            if (!member) return DISP_E_UNKNOWNNAME;
+            Mem.writeUint32(pMemId!, member.memid);
+            let result = S_OK;
+            for (let i = 1; i < count; i++) {
+                const at = member.params.findIndex(param => param.name.toLowerCase() === nameAt(i));
+                if (at < 0) result = DISP_E_UNKNOWNNAME;
+                else Mem.writeUint32(pMemId! + i * 4, at);
+            }
+            return result;
+        };
+
+        const invoke: ThunkImplementation = (ctx, mem, args) => {
+            const [thisPtr, instance, memid, flags, dispParams, result, excepInfo, argErr] = args.map(a => a >>> 0);
+            const state = self.getTypeInfoState(thisPtr!);
+            if (!state) return 0x80004005;
+            if (!isValidAddress(mem, instance!, 4, "r") || !isValidAddress(mem, dispParams!, 16, "r")) return E_INVALIDARG;
+            const func = findMember(state.entry.funcs ?? [], memid! | 0, flags! & 0xffff);
+            if (!func) return DISP_E_MEMBERNOTFOUND;
+            return runGuestRoutine(ctx, mem, invokeMember(self.process, func, {
+                instance: instance!, memid: memid! | 0, flags: flags!, dispParams: dispParams!,
+                result: result!, excepInfo: excepInfo!, argErr: argErr!,
+            }), 32, "ITypeInfo_Invoke");
+        };
+
+        // A dual dispinterface names its vtable view as implemented type -1.
+        const getRefTypeOfImplType: ThunkImplementation = (_ctx, _mem, args) => {
+            const [thisPtr, index, pRefType] = args.map(a => a >>> 0);
+            const state = self.getTypeInfoState(thisPtr!);
+            if (!state) return 0x80004005;
+            if (!pRefType) return E_POINTER;
+            const dual = state.entry.kind === TKIND_DISPATCH && ((state.entry.typeFlags ?? 0) & TYPEFLAG_FDUAL) !== 0;
+            if (index !== 0xffffffff || !dual) return TYPE_E_ELEMENTNOTFOUND;
+            Mem.writeUint32(pRefType, HREFTYPE_DUAL_VTABLE);
+            return S_OK;
+        };
+
+        const getRefTypeInfo: ThunkImplementation = (_ctx, _mem, args) => {
+            const [thisPtr, href, ppTInfo] = args.map(a => a >>> 0);
+            const state = self.getTypeInfoState(thisPtr!);
+            if (!state) return 0x80004005;
+            if (!ppTInfo) return E_POINTER;
+            if (href !== HREFTYPE_DUAL_VTABLE) {
+                Mem.writeUint32(ppTInfo, 0);
+                return E_NOTIMPL;
+            }
+            const view = self.createTypeInfo({ ...state.entry, kind: TKIND_INTERFACE }, state.libPtr, state.index);
+            Mem.writeUint32(ppTInfo, view);
+            return view ? S_OK : E_OUTOFMEMORY;
+        };
+
         const handlers: Record<string, ThunkImplementation> = {
             TI_QueryInterface: qi,
             TI_AddRef: addRef,
@@ -531,13 +632,13 @@ export class TypeLibRuntime {
             TI_GetFuncDesc: notImpl,
             TI_GetVarDesc: notImpl,
             TI_GetNames: notImpl,
-            TI_GetRefTypeOfImplType: notImpl,
+            TI_GetRefTypeOfImplType: getRefTypeOfImplType,
             TI_GetImplTypeFlags: notImpl,
-            TI_GetIDsOfNames: notImpl,
-            TI_Invoke: notImpl,
+            TI_GetIDsOfNames: getIdsOfNames,
+            TI_Invoke: invoke,
             TI_GetDocumentation: notImpl,
             TI_GetDllEntry: notImpl,
-            TI_GetRefTypeInfo: notImpl,
+            TI_GetRefTypeInfo: getRefTypeInfo,
             TI_AddressOfMember: notImpl,
             TI_CreateInstance: notImpl,
             TI_GetMops: notImpl,

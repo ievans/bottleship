@@ -8,7 +8,7 @@
 import { Logger, LogCategory } from '../../core/logger';
 import { Marshaler } from '../../core/memory/marshaler';
 import { System } from '../../core/system';
-import { WindowInfo, windows, buttonCheckStates, getOrCreateListState, getOrCreateTrackbarState, controlImageHandles } from './shared-state';
+import { WindowInfo, windows, buttonCheckStates, getOrCreateListState, getOrCreateTrackbarState, controlImageHandles, isMultiSelectList } from './shared-state';
 import { handleAnimateMessage } from './animate-control';
 import { handleEditMessage, isEditContentMessage, isEditControl, setEditControlText } from './edit-control';
 import {
@@ -37,6 +37,7 @@ import {
     comboBoxItemHeight,
     LIST_ITEM_H,
 } from './controls';
+import { requestSubclassedControlPaint } from './owner-draw';
 import { eraseControlOverlayRect, repaintDialogAfterContentChange, restampOwnedPopupsAbove } from './dialog-paint';
 import { closeOpenComboboxes } from './control-interaction';
 import { getBitmapObjectDimensions, getIconObjectDimensions } from '../gdi32/bitmap-resolve';
@@ -168,6 +169,7 @@ export function applyDefaultSetText(win: WindowInfo, text: string): void {
     const changed = win.title !== text;
     if (changed) eraseControlOverlayRect(win);
     applyControlSetText(win, text);
+    if (changed && win.wndProcSubclassed && win.guestCustomPaint) requestSubclassedControlPaint(win);
     if (!win.parent) System.getInstance().notifyWindowTitle(text, 'WM_SETTEXT', win.visible);
     else if (changed) repaintDialogAfterContentChange(win.parent);
 }
@@ -181,6 +183,13 @@ export function handleSystemControlMessage(
     /** Text width of the A/W entry the message came through, when known — see handleEditMessage. */
     textWidth?: 'ansi' | 'wide',
 ): number {
+    // A self-painted subclass is never restamped, so a change of state asks it to draw again.
+    // The paint is posted, so it runs after the message below has taken effect.
+    if (child.wndProcSubclassed && child.guestCustomPaint
+        && (msg === 0x000A /* WM_ENABLE */ || isContentChangingMessage(child, msg))) {
+        requestSubclassedControlPaint(child);
+    }
+
     const anim = handleAnimateMessage(child.handle, msg, wParam, lParam, mem);
     if (anim !== null) return anim;
 
@@ -275,6 +284,10 @@ export function handleSystemControlMessage(
     const LB_GETITEMHEIGHT  = 0x01A1;
     const LB_GETITEMRECT    = 0x0198;
     const LB_GETSEL         = 0x0187;
+    const LB_SETSEL         = 0x0185;
+    const LB_GETSELCOUNT    = 0x0190;
+    const LB_GETSELITEMS    = 0x0191;
+    const LB_SELITEMRANGE   = 0x019B;
 
     const CB_ERR = -1 >>> 0; // 0xFFFFFFFF
     const LB_ERR = CB_ERR;
@@ -421,9 +434,7 @@ export function handleSystemControlMessage(
         case LB_SETCARETINDEX: {
             const state = getOrCreateListState(child.handle);
             const idx = wParam | 0;
-            const LBS_MULTIPLESEL = 0x0008;
-            const LBS_EXTENDEDSEL = 0x0800;
-            const multiSelect = (child.style & (LBS_MULTIPLESEL | LBS_EXTENDEDSEL)) !== 0;
+            const multiSelect = isMultiSelectList(child);
 
             // Wine listbox.c (LB_SETCARETINDEX): reject an invalid caret. A single-select list
             // that ALREADY has a selection rejects this message too — there the caret is
@@ -500,7 +511,43 @@ export function handleSystemControlMessage(
             const state = getOrCreateListState(child.handle);
             const idx = wParam | 0;
             if (idx < 0 || idx >= state.items.length) return LB_ERR;
+            if (isMultiSelectList(child)) return state.items[idx].selected ? 1 : 0;
             return state.selectedIndex === idx ? 1 : 0;
+        }
+        case LB_SETSEL: {
+            const state = getOrCreateListState(child.handle);
+            const idx = lParam | 0;
+            if (!isMultiSelectList(child) || idx < -1 || idx >= state.items.length) return LB_ERR;
+            for (let i = 0; i < state.items.length; i++) {
+                if (idx === -1 || i === idx) state.items[i].selected = wParam !== 0;
+            }
+            if (idx >= 0) state.caretIndex = idx;
+            if (child.parent) repaintDialogAfterContentChange(child.parent);
+            return 0;
+        }
+        case LB_SELITEMRANGE: {
+            const state = getOrCreateListState(child.handle);
+            if (!isMultiSelectList(child)) return LB_ERR;
+            const first = lParam & 0xFFFF, last = lParam >>> 16;
+            for (let i = first; i <= last && i < state.items.length; i++) state.items[i].selected = wParam !== 0;
+            if (child.parent) repaintDialogAfterContentChange(child.parent);
+            return 0;
+        }
+        case LB_GETSELCOUNT: {
+            if (!isMultiSelectList(child)) return LB_ERR;
+            return getOrCreateListState(child.handle).items.filter((item) => item.selected).length;
+        }
+        case LB_GETSELITEMS: {
+            if (!isMultiSelectList(child)) return LB_ERR;
+            const state = getOrCreateListState(child.handle);
+            const max = Math.min(wParam >>> 0, state.items.length);
+            if (max > 0 && (!lParam || !isValidAddress(mem, lParam, max * 4, 'rw'))) return LB_ERR;
+            const view = new DataView(mem.buffer, mem.byteOffset, mem.byteLength);
+            let count = 0;
+            for (let i = 0; i < state.items.length && count < max; i++) {
+                if (state.items[i].selected) view.setInt32(lParam + 4 * count++, i, true);
+            }
+            return count;
         }
         case LB_GETITEMRECT: {
             if ((child.systemControlClass ?? '').trim().toLowerCase() !== 'listbox') return 0;
@@ -585,11 +632,14 @@ export function handleSystemControlMessage(
         case CB_GETCURSEL:
         case LB_GETCURSEL: {
             const state = getOrCreateListState(child.handle);
+            // A multiple-selection list has no current selection; it answers with the caret.
+            if (isMultiSelectList(child)) return state.items.length ? state.caretIndex : LB_ERR;
             return state.selectedIndex < 0 ? CB_ERR : state.selectedIndex;
         }
         case CB_SETCURSEL:
         case LB_SETCURSEL: {
             const state = getOrCreateListState(child.handle);
+            if (isMultiSelectList(child)) return LB_ERR;
             const idx = wParam | 0;
             if (idx < 0 || idx >= state.items.length) {
                 state.selectedIndex = -1;
@@ -674,6 +724,7 @@ export function handleSystemControlMessage(
         case CB_SELECTSTRING:
         case LB_SELECTSTRING: {
             const state = getOrCreateListState(child.handle);
+            if (isMultiSelectList(child)) return LB_ERR;
             const search = readAnsiOrWideString(lParam);
             const startAfter = (wParam | 0) < 0 ? -1 : (wParam | 0);
             const idx = findStringIndex(state, startAfter, search, false);

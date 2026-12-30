@@ -783,6 +783,7 @@ export function registerWindowGeometryExports(
             inY = inView.getInt32(lpPoint + 4, true);
         }
 
+        if (hWnd === DESKTOP_HWND && hasPoint) return 1; // screen coordinates already
         const window = windows.get(hWnd);
         if (!window || !hasPoint) {
             return 0;

@@ -304,6 +304,11 @@ function clampScreenCoord(v: number): number {
     return Math.max(0, Math.min(32767, v));
 }
 
+/** Client coords are signed: a capture owner sees negative ones left of / above itself. */
+function clampClientCoord(v: number): number {
+    return Math.max(-32768, Math.min(32767, v));
+}
+
 interface TmeHoverEntry {
     fireAt: number;
     delayMs: number;
@@ -956,7 +961,7 @@ export class InputManager {
     private clientPointFor(win: WindowObject, screenX: number, screenY: number): { x: number; y: number } {
         const info = getWindowByHandle(win.hwnd);
         const abs = info ? getAbsoluteWindowPosition(info) : { x: win.rect.x, y: win.rect.y };
-        return { x: clampScreenCoord(screenX - abs.x), y: clampScreenCoord(screenY - abs.y) };
+        return { x: clampClientCoord(screenX - abs.x), y: clampClientCoord(screenY - abs.y) };
     }
 
     /**
@@ -971,7 +976,7 @@ export class InputManager {
     ): void {
         const client = this.clientPointFor(target, screenX, screenY);
         const lParam = ((client.y & 0xFFFF) << 16) | (client.x & 0xFFFF);
-        if (withSetCursor) {
+        if (withSetCursor && !this.windowManager.getCaptureHwnd()) {
             this.windowManager.postInputMessage(target.hwnd, WM_SETCURSOR, target.hwnd,
                 (HTCLIENT | (WM_MOUSEMOVE << 16)) >>> 0, screenX, screenY, 0, keyState);
         }
