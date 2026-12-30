@@ -56,6 +56,7 @@ is still listed, under its file name and without a description. Names are case-s
 | Crimson Skies (Demo) | `crimson-skies-demo.wgb` |
 | Empire Earth (Gold Edition) | `empire-earth-gold.wgb` |
 | Sid Meier's Civilization III (Complete) | `civilization3-complete.wgb` |
+| Command & Conquer: Red Alert | `cnc-red-alert.wgb` |
 | Close Combat II (A Bridge Too Far) | `close-combat-2.wgb` |
 | Pharaoh (Gold) | `pharaoh-gold.wgb` |
 | SimCity 3000 (Unlimited) | `simcity-3000-unlimited.wgb` |

@@ -568,6 +568,16 @@
     "enabled": true
   },
   {
+    "id": "cnc-red-alert",
+    "name": "Command & Conquer: Red Alert",
+    "wgbUrl": "/apps/external-wgb/cnc-red-alert.wgb",
+    "coverUrl": "/covers/cnc-red-alert-box.jpg",
+    "description": "Command the Allied or Soviet forces in Westwood's alternate-history Cold War, with campaigns and skirmish.",
+    "year": "1996",
+    "genre": "RTS",
+    "enabled": true
+  },
+  {
     "id": "close-combat-2",
     "name": "Close Combat II",
     "subtitle": "A Bridge Too Far",
