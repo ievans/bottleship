@@ -592,6 +592,28 @@
     "enabled": true
   },
   {
+    "id": "oregon-trail-2",
+    "name": "Oregon Trail II",
+    "subtitle": "25th Anniversary",
+    "wgbUrl": "/apps/external-wgb/oregon-trail-2.wgb",
+    "coverUrl": "/covers/oregon-trail-2-title.jpg",
+    "description": "Plan a wagon party, pick your route west and get everyone there alive.",
+    "year": "1995",
+    "genre": "Educational",
+    "enabled": true
+  },
+  {
+    "id": "oregon-trail-5",
+    "name": "The Oregon Trail",
+    "subtitle": "5th Edition",
+    "wgbUrl": "/apps/external-wgb/oregon-trail-5.wgb",
+    "coverUrl": "/covers/oregon-trail-5-box.jpg",
+    "description": "Lead a wagon party west, trading, crossing rivers and keeping everyone alive on the way.",
+    "year": "2001",
+    "genre": "Educational",
+    "enabled": true
+  },
+  {
     "id": "encarta98",
     "name": "Encarta 98",
     "subtitle": "MindMaze",

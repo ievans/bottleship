@@ -52,6 +52,8 @@ Sources for the demo covers added in October 2026:
 | `simcity-3000-unlimited-box.jpg` | SimCity 3000 Unlimited (GOG edition) | [GOG store vertical cover](https://www.gog.com/en/game/simcity_3000) |
 | `rollercoaster-tycoon-deluxe-box.jpg` | RollerCoaster Tycoon Deluxe (GOG edition) | [GOG store vertical cover](https://www.gog.com/en/game/rollercoaster_tycoon_deluxe) |
 | `pharaoh-box.jpg` | Pharaoh + Cleopatra (GOG edition) | [GOG store vertical cover](https://www.gog.com/en/game/pharaoh_cleopatra) |
+| `oregon-trail-5-box.jpg` | The Oregon Trail 5th Edition (2001), original PC box | [Internet Archive item `oregon-5`](https://archive.org/details/oregon-5) |
+| `oregon-trail-2-title.jpg` | Oregon Trail II (1995), title screen | Screenshot of the running game |
 | `battlefield-1942-box.jpg` | Battlefield 1942 (2002), original PC box | [LaunchBox PC cover scan](https://images.launchbox-app.com/f362d81f-c8e4-475b-9b9b-1f2ea409744c.jpg) |
 
 | `star-wars-battlefront-box.jpg` | Star Wars: Battlefront (Classic, 2004) | [Steam store capsule](https://steamcdn-a.akamaihd.net/steam/apps/1058020/capsule_616x353.jpg) |

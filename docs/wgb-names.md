@@ -58,6 +58,8 @@ is still listed, under its file name and without a description. Names are case-s
 | Sid Meier's Civilization III (Complete) | `civilization3-complete.wgb` |
 | Close Combat II (A Bridge Too Far) | `close-combat-2.wgb` |
 | Pharaoh (Gold) | `pharaoh-gold.wgb` |
+| Oregon Trail II | `oregon-trail-2.wgb` |
+| The Oregon Trail (5th Edition) | `oregon-trail-5.wgb` |
 | Encarta 98 (MindMaze) | `encarta98.wgb` |
 | SimCity 3000 (Unlimited) | `simcity-3000-unlimited.wgb` |
 | RollerCoaster Tycoon (Deluxe) | `rollercoaster-tycoon-deluxe.wgb` |

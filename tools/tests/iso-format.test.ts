@@ -21,10 +21,10 @@ const enc = new TextEncoder();
 
 // --- minimal ISO9660 builder ------------------------------------------------
 
-interface BFile { name: string; data: Uint8Array; }
+interface BFile { name: string; data: Uint8Array; associated?: boolean; }
 interface BDir { name: string; dirs: BDir[]; files: BFile[]; }
 
-function dirRecord(name: string, lba: number, size: number, isDir: boolean, joliet: boolean): Uint8Array {
+function dirRecord(name: string, lba: number, size: number, isDir: boolean, joliet: boolean, associated = false): Uint8Array {
     // Special "."/".." pass name "\0"/"\x01"; otherwise encode + ";1" version.
     let nameBytes: Uint8Array;
     if (name === "\0" || name === "\x01") {
@@ -41,7 +41,7 @@ function dirRecord(name: string, lba: number, size: number, isDir: boolean, joli
     rec[0] = len;
     dv.setUint32(2, lba, true); dv.setUint32(6, lba, false);     // extent LBA both-endian
     dv.setUint32(10, size, true); dv.setUint32(14, size, false); // size both-endian
-    rec[25] = isDir ? 0x02 : 0x00;                                // flags
+    rec[25] = (isDir ? 0x02 : 0x00) | (associated ? 0x04 : 0x00); // flags
     rec[32] = nameBytes.length;
     rec.set(nameBytes, 33);
     return rec;
@@ -93,7 +93,7 @@ function buildTree(root: BDir, startLba: number, joliet: boolean): { blocks: Uin
             dirRecord("\x01", parentLba, SECTOR, true, joliet),
         ];
         for (const sub of d.dirs) recs.push(dirRecord(sub.name, dirLba.get(sub)!, SECTOR, true, joliet));
-        for (const f of d.files) recs.push(dirRecord(f.name, fileLba.get(f)!, f.data.length, false, joliet));
+        for (const f of d.files) recs.push(dirRecord(f.name, fileLba.get(f)!, f.data.length, false, joliet, f.associated));
         const sec = new Uint8Array(SECTOR);
         let p = 0;
         for (const r of recs) {
@@ -143,6 +143,7 @@ function buildIso(): Uint8Array {
             { name: "res", dirs: [], files: [{ name: "inner.bin", data: new Uint8Array([1, 2, 3, 4, 5]) }] },
         ],
         files: [
+            { name: "readme.txt", data: enc.encode("mac resource fork"), associated: true },
             { name: "readme.txt", data: enc.encode("hello iso world") },
             { name: "big.dat", data: new Uint8Array(SECTOR + 100).fill(0xab) },
         ],

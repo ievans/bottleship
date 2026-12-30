@@ -102,6 +102,7 @@ export function invalidateWindow(hwnd: number, lpRect: ClientRect | null, bErase
 
     const rect = lpRect ? normalizeClientRect(win, lpRect) : fullClientRect(win);
     if (!rect) return;
+    win.paintValidated = false;
     unionIntoState(state, rect);
     if (bErase) state.needsErase = true;
 }
