@@ -8,6 +8,7 @@ import { Logger, LogCategory } from '../../core/logger';
 import { System } from '../../core/system';
 import { WindowInfo, windows, isEffectivelyVisible, getAbsoluteWindowPosition, getAncestorClipRect, getChildrenInPaintOrder, hasSystemControlChildren } from './shared-state';
 import { paintChildControls, repaintChildControls, restoreClientUnderStampedControls } from './controls';
+import { subtractRects } from '../gdi32/context';
 import { registerOwnedPopupRestamper } from './paint-hooks';
 import { registerFullDialogRepainter, registerOverlayRepairRepainter } from './control-interaction';
 import { getWindowVisualBounds, eraseDialogOverlay, isGameContentOnScreen, isScreenOwnerWindow, repairOverlayWindowsOverlappingRect } from './dialog-overlay';
@@ -468,10 +469,16 @@ function paintWindowSubtreeToOverlay(
             const origin = getAbsoluteWindowPosition(win);
             if (mode === 'full') {
                 if (paintTraceEnabled) logOverlayMutation('restoreClient', win.handle, 'whole-client');
-                gdi.restoreWindowClientRect?.(
-                    win.handle, origin.x, origin.y,
-                    Math.max(1, win.width), Math.max(1, win.height),
-                );
+                // The retained client lacks what self-painted subclasses drew; keep theirs.
+                const selfPainted = win.children.flatMap((h) => {
+                    const c = windows.get(h);
+                    return c?.visible && c.isSystemControl && c.guestCustomPaint && c.wndProcSubclassed
+                        ? [{ ...getAbsoluteWindowPosition(c), w: c.width, h: c.height }] : [];
+                });
+                const whole = { ...origin, w: Math.max(1, win.width), h: Math.max(1, win.height) };
+                for (const r of subtractRects(whole, selfPainted)) {
+                    gdi.restoreWindowClientRect?.(win.handle, r.x, r.y, r.w, r.h);
+                }
             } else {
                 restoreClientUnderStampedControls(win, gdi);
             }

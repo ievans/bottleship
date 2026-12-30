@@ -361,8 +361,13 @@ function withHitCursor<T extends { sentSetCursor?: { wParam: number; lParam: num
     return { ...msg, sentSetCursor: { wParam: cursor.wParam, lParam: ((cursor.lParam & 0xFFFF0000) | (hit & 0xFFFF)) >>> 0 } };
 }
 
+/** USER sends no WM_NCHITTEST to a capture owner: its mouse input is always client input. */
+function hitTestProcOf(hwnd: number): number {
+    return hwnd === System.getInstance().windowManager.getCaptureHwnd() ? 0 : guestWndProcOf(hwnd);
+}
+
 function hardwareMouseWndProc(msg: Message): number {
-    return msg.hardwareMouse ? guestWndProcOf(msg.hwnd) : 0;
+    return msg.hardwareMouse ? hitTestProcOf(msg.hwnd) : 0;
 }
 
 /**
@@ -954,7 +959,7 @@ export function createMessageExports(): Record<string, ThunkImplementation> {
         const nextPending = (): { next: Message | undefined; proc: number } => {
             let next: Message | undefined = peek();
             while (next?.hitPending) {
-                const proc = guestWndProcOf(next.hwnd);
+                const proc = hitTestProcOf(next.hwnd);
                 if (proc && callbackManager) return { next, proc };
                 system.windowManager.setHitTest(next, HTCLIENT);
                 next = peek();
@@ -1023,7 +1028,7 @@ export function createMessageExports(): Record<string, ThunkImplementation> {
             return step();
         };
 
-        const proc = guestWndProcOf(first.hwnd);
+        const proc = hitTestProcOf(first.hwnd);
         if (!proc || !callbackManager) {
             system.windowManager.setHitTest(first, HTCLIENT);
             const done = step();
@@ -1806,8 +1811,8 @@ export function createMessageExports(): Record<string, ThunkImplementation> {
                     ? getWindowByHandle(target.parent)
                     : target;
                 if (target && host && host.children.length > 0) {
-                    const clientX = lParam & 0xFFFF;
-                    const clientY = (lParam >>> 16) & 0xFFFF;
+                    const clientX = (lParam << 16) >> 16;
+                    const clientY = lParam >> 16;
                     // lParam client coords are relative to the message's own hwnd (target);
                     // convert to screen, then re-express relative to the host for the hit-test.
                     const tAbs = getAbsoluteWindowPosition(target);

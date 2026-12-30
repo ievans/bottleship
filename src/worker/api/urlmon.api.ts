@@ -129,6 +129,8 @@ export const urlmonModule: ModuleDescriptor = {
         f("RevokeBindStatusCallback", 2),
         f("CoInternetGetSession", 3),
         f("IsAsyncMoniker", 1),
+        { ...f("HlinkSimpleNavigateToString", 8), onUnimplemented: "hresult" },
+        { ...f("HlinkSimpleNavigateToMoniker", 8), onUnimplemented: "hresult" },
     ],
     interfaces: [IBindCtx, IStream, IMoniker, IBinding],
 };

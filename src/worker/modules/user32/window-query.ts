@@ -276,7 +276,7 @@ export function registerWindowQueryExports(exports: Record<string, ThunkImplemen
     // SetParent - changes the parent of a child window
     exports['SetParent'] = (ctx, mem, args) => {
         const hWndChild = args[0];
-        const hWndNewParent = args[1];
+        const hWndNewParent = args[1] === DESKTOP_HWND ? 0 : args[1];
         Logger.log(LogCategory.USER32, `SetParent(0x${hWndChild.toString(16)}, 0x${hWndNewParent.toString(16)})`);
         const childWin = windows.get(hWndChild);
         if (!childWin) return 0;
@@ -332,7 +332,7 @@ export function registerWindowQueryExports(exports: Record<string, ThunkImplemen
         // (WM_NCDESTROY not yet dispatched) counts as already gone — Win32 IsWindow is
         // FALSE once DestroyWindow returns.
         const wi = hWnd !== 0 ? windows.get(hWnd) : undefined;
-        const exists = !!wi && !wi.pendingDestroy;
+        const exists = hWnd === DESKTOP_HWND || (!!wi && !wi.pendingDestroy);
         Logger.verbose(LogCategory.USER32, `IsWindow(0x${hWnd.toString(16)}) -> ${exists ? 1 : 0}`);
         return exists ? 1 : 0;
     };
@@ -340,7 +340,7 @@ export function registerWindowQueryExports(exports: Record<string, ThunkImplemen
     exports['IsWindowVisible'] = (ctx, mem, args) => {
         const hWnd = args[0];
         const window = windows.get(hWnd);
-        const visible = window ? window.visible : false;
+        const visible = hWnd === DESKTOP_HWND || (!!window && window.visible);
         Logger.verbose(LogCategory.USER32, `IsWindowVisible(0x${hWnd.toString(16)}) -> ${visible ? 1 : 0}`);
         return visible ? 1 : 0;
     };
@@ -348,7 +348,8 @@ export function registerWindowQueryExports(exports: Record<string, ThunkImplemen
     exports['IsWindowEnabled'] = (ctx, mem, args) => {
         const hWnd = args[0];
         const window = windows.get(hWnd);
-        const enabled = !!window && (window.style & 0x08000000 /* WS_DISABLED */) === 0;
+        const enabled = hWnd === DESKTOP_HWND
+            || (!!window && (window.style & 0x08000000 /* WS_DISABLED */) === 0);
         Logger.verbose(LogCategory.USER32,
             `IsWindowEnabled(0x${hWnd.toString(16)}) -> ${enabled ? 1 : 0}`);
         return enabled ? 1 : 0;
