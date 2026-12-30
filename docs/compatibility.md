@@ -30,6 +30,7 @@ and the [smoke run instructions](harness.md#smoke-runs).
 
 | Title | Status | GOG |
 |-------|--------|:---:|
+| Microsoft Combat Flight Simulator: WWII Europe Series (1998, CD) | Playable. Fast WWT reached the menus and flew a Quick Combat sortie from the Spitfire cockpit. Two players on a local relay hosted, joined and both got airborne; seeing the other player's aircraft in flight is not yet confirmed. Known: the aircraft chooser ("Change/Modify") crashes, so keep the default Spitfire; the Join button can look greyed out when it works. Build with `bun tools/make-cfs-wgb.ts <disc.iso> combat-flight-simulator.wgb` | |
 | Re-Volt | Playable. Both retail and beta reached Toys in the Hood 1 in Fast WWT. The RC Bandit accelerated to 28 mph in both runs | ✓ |
 | Heroes of Might & Magic III | [WWT scenario and music verified after the Bink fix](#wwt-release-check) | ✓ |
 | Heroes of Might and Magic II Gold (GOG) | Playable. Fast WWT opened the Broken Alliance adventure map and the town of Xabran | ✓ |

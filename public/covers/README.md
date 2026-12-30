@@ -57,6 +57,7 @@ Sources for the demo covers added in October 2026:
 | `battlefield-1942-box.jpg` | Battlefield 1942 (2002), original PC box | [LaunchBox PC cover scan](https://images.launchbox-app.com/f362d81f-c8e4-475b-9b9b-1f2ea409744c.jpg) |
 
 | `star-wars-battlefront-box.jpg` | Star Wars: Battlefront (Classic, 2004) | [Steam store capsule](https://steamcdn-a.akamaihd.net/steam/apps/1058020/capsule_616x353.jpg) |
+| `combat-flight-simulator-box.jpg` | Microsoft Combat Flight Simulator: WWII Europe Series, Atari reissue jewel case | [Internet Archive item image](https://archive.org/details/microsoft-combat-flight-simulator-wwii-europe-series_202207), resized |
 | `cnc-red-alert-box.jpg` | Command & Conquer: Red Alert (1996), original PC box | [Internet Archive scan](https://archive.org/details/command-conquer-red-alert-1), front resized to 600 px wide |
 | `encarta98-mindmaze.jpg` | Encarta 98 Encyclopedia (1997), MindMaze title art | Composed from a screenshot of the game's MindMaze title screen |
 

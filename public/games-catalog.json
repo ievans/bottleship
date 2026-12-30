@@ -682,5 +682,17 @@
     "gogUrl": "https://www.gog.com/en/game/star_wars_battlefront",
     "ownCopy": true,
     "enabled": true
+  },
+  {
+    "id": "combat-flight-simulator",
+    "name": "Microsoft Combat Flight Simulator",
+    "subtitle": "Your own copy",
+    "wgbUrl": "/apps/combat-flight-simulator.wgb",
+    "coverUrl": "/covers/combat-flight-simulator-box.jpg",
+    "description": "Fly Allied and German fighters over wartime Europe in missions, campaigns or quick dogfights.",
+    "year": "1998",
+    "genre": "Flight sim",
+    "ownCopy": true,
+    "enabled": true
   }
 ]

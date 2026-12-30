@@ -239,7 +239,25 @@ function controlPaintExclusions(child: WindowInfo): ControlDamage[] {
     if (child.children.length) {
         for (const rect of getChildWindowExclusions(child.handle)) holes.push(rect);
     }
+    if (isGroupBoxSystemControl(child)) holes.push(...getFramedSiblingRects(child));
     return holes;
+}
+
+/** A group box draws only its frame and caption, and sits ABOVE the controls it frames
+ *  (template order), so their pixels are not its to repaint. */
+function getFramedSiblingRects(box: WindowInfo): ControlDamage[] {
+    const parent = box.parent === undefined ? undefined : windows.get(box.parent);
+    const out: ControlDamage[] = [];
+    for (const handle of parent?.children ?? []) {
+        const sibling = windows.get(handle);
+        if (!sibling || handle === box.handle || !sibling.visible) continue;
+        if (sibling.x < box.x || sibling.y < box.y
+            || sibling.x + sibling.width > box.x + box.width
+            || sibling.y + sibling.height > box.y + box.height) continue;
+        const origin = getAbsoluteWindowPosition(sibling);
+        out.push({ x: origin.x, y: origin.y, w: sibling.width, h: sibling.height });
+    }
+    return out;
 }
 
 /**
