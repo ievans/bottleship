@@ -23,6 +23,7 @@ import {
     getWindowUpdateQuads,
     consumeNeedsErase,
     clearWindowUpdate,
+    setUpdateRegionEmptiedHook,
     removeWindowUpdate,
     readClientRectFromMem,
     writeClientRectToMem,
@@ -2228,6 +2229,124 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
         return resultValue;
     };
 
+    /** Deliver WM_PAINT to the window procedure before `api` returns; null if it cannot be. */
+    const sendPaintMessage = (
+        ctx: X86Context, mem: Uint8Array, win: WindowInfo, hWnd: number,
+        stackCleanup: number, api: 'UpdateWindow' | 'RedrawWindow',
+    ): ThunkResult | null => {
+        const system = System.getInstance();
+        const callbackManager = system.process?.dispatcher?.callbackManager;
+        if (!callbackManager) return null;
+        const view = new DataView(mem.buffer, mem.byteOffset, mem.byteLength);
+        const thunkReturnAddr = view.getUint32(ctx.esp, true);
+        const frameId = callbackManager.saveSuspendedThunkContext(
+            { ...ctx, returnAddr: thunkReturnAddr },
+            stackCleanup,
+            `${api}:WM_PAINT`
+        );
+        if (frameId !== 0) {
+            const prevActive = system.windowManager.getActiveHwnd();
+            // Only RedrawWindow flushes a pending activation; UpdateWindow never activates.
+            const pendingActivation = api === 'RedrawWindow' && needsActivationDelivery(hWnd);
+            const skipActivationDuringInit = isDialogInitInProgress(hWnd);
+            const activationSteps: ActivationStep[] =
+                !skipActivationDuringInit && pendingActivation
+                    ? buildPendingActivationSteps(hWnd, win.wndProc, prevActive)
+                    : [];
+            if (skipActivationDuringInit && pendingActivation) {
+                Logger.log(LogCategory.USER32,
+                    `${api}: defer activation (WM_INITDIALOG in progress) hwnd=0x${hWnd.toString(16)}`);
+            }
+            if (activationSteps.length > 0 && prevActive !== hWnd) {
+                system.windowManager.setActiveWindow(hWnd);
+            }
+
+            let activationStep = 0;
+            const deliverPaint = (wndRet: number): number | null => {
+                Logger.log(LogCategory.USER32,
+                    `${api}: WM_PAINT returned 0x${(wndRet >>> 0).toString(16)} ` +
+                    `hwnd=0x${hWnd.toString(16)}`);
+                return 1;
+            };
+            const sendPaint = (): ReturnType<typeof callbackManager.invokeCallback> => {
+                Logger.log(LogCategory.USER32,
+                    `${api}: sending WM_PAINT hwnd=0x${hWnd.toString(16)} ` +
+                    `wndProc=0x${win.wndProc.toString(16)}`);
+                return callbackManager.invokeCallback(
+                    win.wndProc,
+                    [hWnd, WM_PAINT, 0, 0],
+                    0,
+                    deliverPaint,
+                    false,
+                    `${api}:WM_PAINT`,
+                    frameId
+                );
+            };
+            const continueActivationChain = (_ret: number): number | null => {
+                if (activationStep < activationSteps.length) {
+                    const step = activationSteps[activationStep]!;
+                    activationStep++;
+                    const wndProc = resolveActivationWndProc(step.hwnd, step.wndProc);
+                    Logger.log(LogCategory.USER32,
+                        `deliverActivation[during-init]: hwnd=0x${step.hwnd.toString(16)} msg=0x${step.msg.toString(16)} ` +
+                        `wParam=0x${step.wParam.toString(16)} lParam=0x${step.lParam.toString(16)} ` +
+                        `wndProc=0x${wndProc.toString(16)}`);
+                    callbackManager.invokeCallback(
+                        wndProc,
+                        [step.hwnd, step.msg, step.wParam, step.lParam],
+                        0,
+                        continueActivationChain,
+                        false,
+                        `${api}:activation`,
+                        frameId
+                    );
+                    return null;
+                }
+                markActivationDelivered(hWnd);
+                sendPaint();
+                return null;
+            };
+
+            let first;
+            if (activationSteps.length > 0) {
+                const step = activationSteps[activationStep]!;
+                activationStep++;
+                const wndProc = resolveActivationWndProc(step.hwnd, step.wndProc);
+                Logger.log(LogCategory.USER32,
+                    `deliverActivation[during-init]: hwnd=0x${step.hwnd.toString(16)} msg=0x${step.msg.toString(16)} ` +
+                    `wParam=0x${step.wParam.toString(16)} lParam=0x${step.lParam.toString(16)} ` +
+                    `wndProc=0x${wndProc.toString(16)}`);
+                first = callbackManager.invokeCallback(
+                    wndProc,
+                    [step.hwnd, step.msg, step.wParam, step.lParam],
+                    0,
+                    continueActivationChain,
+                    false,
+                    `${api}:activation`,
+                    frameId
+                );
+            } else {
+                first = sendPaint();
+            }
+            if (first.callbackId !== 0) {
+                system.scheduler.wakeMessageWaiters();
+                return {
+                    value: 1,
+                    suspendedForCallback: true,
+                    callbackId: first.callbackId,
+                    stackCleanup,
+                    skipStackCheck: true,
+                };
+            }
+            Logger.warn(LogCategory.USER32,
+                `${api}: invokeCallback failed hwnd=0x${hWnd.toString(16)}`);
+        } else {
+            Logger.warn(LogCategory.USER32,
+                `${api}: failed to save suspended frame hwnd=0x${hWnd.toString(16)}`);
+        }
+        return null;
+    };
+
     exports['ShowWindow'] = (ctx, mem, args) =>
         showWindowImpl(ctx, args[0] >>> 0, args[1] | 0, 8);
 
@@ -2241,18 +2360,27 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
 
         const win = windows.get(hWnd);
         if (win && !isEffectivelyVisible(win)) return 1;
+        // UpdateWindow SENDS WM_PAINT: the caller relies on its paint having run on return.
+        // Dialogs keep the overlay path (DefDlgProc's chrome is drawn there, not by wndProc).
+        const system = System.getInstance();
+        if (win?.wndProc && !win.isSystemControl && win.nativeClassName !== '#32770'
+            && system.windowManager.getWindow(hWnd)?.creatorThreadId === system.scheduler.getCurrentThreadId()) {
+            system.windowManager.clearPaintMessage(hWnd);
+            const sent = sendPaintMessage(ctx, mem, win, hWnd, 4, 'UpdateWindow');
+            if (sent) return sent;
+        }
         if (win && isDialogLikeWindow(win)) {
             repaintDialogOverlayIfVisible(hWnd);
             return 1;
         }
 
-        System.getInstance().windowManager.postMessage(hWnd, WM_PAINT, 0, 0);
+        system.windowManager.postMessage(hWnd, WM_PAINT, 0, 0);
         // Plain window hosting system controls: the guest may not paint at all —
         // recomposite the controls regardless.
         if (win && hasSystemControlChildren(win)) {
             repaintDialogAfterContentChange(hWnd);
         }
-        System.getInstance().scheduler.wakeMessageWaiters();
+        system.scheduler.wakeMessageWaiters();
         return 1; // TRUE
     };
 
@@ -3068,20 +3196,13 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
     };
 
     /**
-     * WM_PAINT is not a queued message on Windows — USER GENERATES it while the update
-     * region is non-empty, so validating the region retracts it (Wine: NtUserValidateRect
-     * is redraw_window with RDW_VALIDATE). We materialise it into the queue, which means
-     * validation has to take it back out; otherwise PeekMessage never returns 0.
-     *
-     * A pump written as `while (PeekMessage(...)) {...}` then NEVER RETURNS, and the loop
-     * around it — the one that polls "is the dialog finished?" — is never reached again.
-     * Tiberian Sun's Select Campaign records the Cancel and stays on screen forever
-     * because of exactly that, and it looks like dead input rather than a paint bug.
+     * WM_PAINT is not a queued message on Windows — USER generates it while the update
+     * region is non-empty. We materialise it into the queue, so validation (ValidateRect,
+     * BeginPaint, DefWindowProc) has to take it back out. Otherwise PeekMessage never
+     * returns 0, and a paint handler that invalidates before chaining to the class
+     * procedure repaints forever.
      */
-    const retractPaintIfValidated = (hWnd: number): void => {
-        if (!hWnd || hasPendingUpdate(hWnd)) return;
-        System.getInstance().windowManager.clearPaintMessage(hWnd);
-    };
+    setUpdateRegionEmptiedHook(hWnd => System.getInstance().windowManager.clearPaintMessage(hWnd));
 
     exports['ValidateRect'] = (ctx, mem, args) => {
         const hWnd = args[0];
@@ -3095,7 +3216,6 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
             win.guestValidatedPaint = true;
         }
         validateWindow(hWnd, rect);
-        retractPaintIfValidated(hWnd);
         return 1; // TRUE
     };
 
@@ -3230,120 +3350,12 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
         if (sendPaintNow && win) {
             const clearedPending = system.windowManager.clearPaintMessage(hWnd);
             const hasFreshInvalidate = (flags & (RDW_INVALIDATE | RDW_ERASE)) !== 0;
-            const callbackManager = system.process?.dispatcher?.callbackManager;
             if (!clearedPending && !hasFreshInvalidate) {
                 Logger.log(LogCategory.USER32,
                     `RedrawWindow: RDW_UPDATENOW no pending paint hwnd=0x${hWnd.toString(16)}`);
-            } else if (callbackManager) {
-                const stackCleanup = 4 * 4;
-                const view = new DataView(mem.buffer, mem.byteOffset, mem.byteLength);
-                const thunkReturnAddr = view.getUint32(ctx.esp, true);
-                const frameId = callbackManager.saveSuspendedThunkContext(
-                    { ...ctx, returnAddr: thunkReturnAddr },
-                    stackCleanup,
-                    'RedrawWindow:WM_PAINT'
-                );
-                if (frameId !== 0) {
-                    const prevActive = system.windowManager.getActiveHwnd();
-                    const skipActivationDuringInit = isDialogInitInProgress(hWnd);
-                    const activationSteps: ActivationStep[] =
-                        !skipActivationDuringInit && needsActivationDelivery(hWnd)
-                            ? buildPendingActivationSteps(hWnd, win.wndProc, prevActive)
-                            : [];
-                    if (skipActivationDuringInit && needsActivationDelivery(hWnd)) {
-                        Logger.log(LogCategory.USER32,
-                            `RedrawWindow: defer activation (WM_INITDIALOG in progress) hwnd=0x${hWnd.toString(16)}`);
-                    }
-                    if (activationSteps.length > 0 && prevActive !== hWnd) {
-                        system.windowManager.setActiveWindow(hWnd);
-                    }
-
-                    let activationStep = 0;
-                    const deliverPaint = (wndRet: number): number | null => {
-                        Logger.log(LogCategory.USER32,
-                            `RedrawWindow: RDW_UPDATENOW WM_PAINT returned 0x${(wndRet >>> 0).toString(16)} ` +
-                            `hwnd=0x${hWnd.toString(16)}`);
-                        return 1;
-                    };
-                    const sendPaint = (): ReturnType<typeof callbackManager.invokeCallback> => {
-                        Logger.log(LogCategory.USER32,
-                            `RedrawWindow: RDW_UPDATENOW sending WM_PAINT hwnd=0x${hWnd.toString(16)} ` +
-                            `wndProc=0x${win.wndProc.toString(16)} clearedPending=${clearedPending ? 1 : 0}`);
-                        return callbackManager.invokeCallback(
-                            win.wndProc,
-                            [hWnd, WM_PAINT, 0, 0],
-                            0,
-                            deliverPaint,
-                            false,
-                            'RedrawWindow:WM_PAINT',
-                            frameId
-                        );
-                    };
-                    const continueActivationChain = (_ret: number): number | null => {
-                        if (activationStep < activationSteps.length) {
-                            const step = activationSteps[activationStep]!;
-                            activationStep++;
-                            const wndProc = resolveActivationWndProc(step.hwnd, step.wndProc);
-                            Logger.log(LogCategory.USER32,
-                                `deliverActivation[during-init]: hwnd=0x${step.hwnd.toString(16)} msg=0x${step.msg.toString(16)} ` +
-                                `wParam=0x${step.wParam.toString(16)} lParam=0x${step.lParam.toString(16)} ` +
-                                `wndProc=0x${wndProc.toString(16)}`);
-                            callbackManager.invokeCallback(
-                                wndProc,
-                                [step.hwnd, step.msg, step.wParam, step.lParam],
-                                0,
-                                continueActivationChain,
-                                false,
-                                'RedrawWindow:activation',
-                                frameId
-                            );
-                            return null;
-                        }
-                        markActivationDelivered(hWnd);
-                        sendPaint();
-                        return null;
-                    };
-
-                    let first;
-                    if (activationSteps.length > 0) {
-                        const step = activationSteps[activationStep]!;
-                        activationStep++;
-                        const wndProc = resolveActivationWndProc(step.hwnd, step.wndProc);
-                        Logger.log(LogCategory.USER32,
-                            `deliverActivation[during-init]: hwnd=0x${step.hwnd.toString(16)} msg=0x${step.msg.toString(16)} ` +
-                            `wParam=0x${step.wParam.toString(16)} lParam=0x${step.lParam.toString(16)} ` +
-                            `wndProc=0x${wndProc.toString(16)}`);
-                        first = callbackManager.invokeCallback(
-                            wndProc,
-                            [step.hwnd, step.msg, step.wParam, step.lParam],
-                            0,
-                            continueActivationChain,
-                            false,
-                            'RedrawWindow:activation',
-                            frameId
-                        );
-                    } else {
-                        first = sendPaint();
-                    }
-                    if (first.callbackId !== 0) {
-                        system.scheduler.wakeMessageWaiters();
-                        return {
-                            value: 1,
-                            suspendedForCallback: true,
-                            callbackId: first.callbackId,
-                            stackCleanup,
-                            skipStackCheck: true,
-                        };
-                    }
-                    Logger.warn(LogCategory.USER32,
-                        `RedrawWindow: RDW_UPDATENOW invokeCallback failed hwnd=0x${hWnd.toString(16)}`);
-                } else {
-                    Logger.warn(LogCategory.USER32,
-                        `RedrawWindow: failed to save suspended frame hwnd=0x${hWnd.toString(16)}`);
-                }
-            }
-
-            if (clearedPending || hasFreshInvalidate) {
+            } else {
+                const sent = sendPaintMessage(ctx, mem, win, hWnd, 4 * 4, 'RedrawWindow');
+                if (sent) return sent;
                 queuePaint(hWnd);
             }
         }

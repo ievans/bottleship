@@ -1218,11 +1218,28 @@ export class DirectPlayNetworkApi {
         exports["IDirectPlay4_GetMessageQueue"] = bind("IDirectPlay4", "GetMessageQueue");
         exports["IDirectPlay4_CancelMessage"] = bind("IDirectPlay4", "CancelMessage");
         exports["IDirectPlay4_CancelPriority"] = bind("IDirectPlay4", "CancelPriority");
+        // Titles keep the GUID pointer past the callback and pass it to DirectPlayCreate later,
+        // so each provider's GUID and name live as long as the process.
+        const providerBlocks = new Map<string, number>();
+        const providerBlock = (guid: string, providerName: string, wide: boolean): number => {
+            const key = `${guid}${wide}`;
+            let address = providerBlocks.get(key);
+            if (!address) {
+                const name = encodeText(providerName + "\0", wide);
+                address = this.process.memory.alloc(16 + name.length);
+                if (!address) return 0;
+                Mem.writeBytes(address, unhex(guid)); Mem.writeBytes(address + 16, name);
+                providerBlocks.set(key, address);
+            }
+            return address;
+        };
         const enumerateProviders = (wide: boolean): ThunkImplementation => (ctx, _mem, args) => {
             const a = args.slice(0, 2);
-            return this.enumerate(ctx, a[0], 8, PROVIDERS.map(provider => ({
-                pack: () => { const name = encodeText(provider.name + "\0", wide), bytes = new Uint8Array(16 + name.length); bytes.set(unhex(provider.guid)); bytes.set(name, 16); return bytes; },
-                args: base => [base, base + 16, 6, 0, a[1]],
+            const blocks = PROVIDERS.map(provider => providerBlock(provider.guid, provider.name, wide));
+            if (blocks.includes(0)) return 0x8007000e;
+            return this.enumerate(ctx, a[0], 8, blocks.map(block => ({
+                pack: () => new Uint8Array(0),
+                args: () => [block, block + 16, 6, 0, a[1]],
             })));
         };
         exports["directplayenumeratea"] = enumerateProviders(false);

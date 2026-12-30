@@ -1365,7 +1365,7 @@ export function convertRGBAToSurface(
     height: number,
     pitch: number,
     format: FormatInfo,
-    options?: { clearAlphaBit?: boolean }
+    options?: { clearAlphaBit?: boolean; palette?: Uint32Array }
 ): void {
     // Write leg of convertSurfaceToRGBA — same argument, same fix: every branch below
     // stores `mem[i]` per pixel (2–4 Proxy set-traps per texel), and the loops execute
@@ -1400,11 +1400,54 @@ export function convertRGBAToSurface(
         case PixelFormat.XRGB8888:
             convertRGBAToARGB8888(rgbaData, mem, surfacePtr, pitch, width, height, inBounds);
             break;
+        case PixelFormat.PALETTE8:
+            if (options?.palette) convertRGBAToPalette8(rgbaData, mem, surfacePtr, width, height, pitch, options.palette);
+            break;
         default:
             convertGenericRGBAToSurface(rgbaData, mem, surfacePtr, width, height, pitch, format, options?.clearAlphaBit);
             break;
     }
     lockCostProfiler.add(LP.convert, lcConvert);
+}
+
+/**
+ * A pixel still showing its own palette colour keeps its index (several entries may share
+ * one RGB); any other colour takes the nearest entry, as GDI does on an 8bpp surface.
+ */
+function convertRGBAToPalette8(
+    rgbaData: Uint8ClampedArray,
+    mem: Uint8Array,
+    surfacePtr: number,
+    width: number,
+    height: number,
+    pitch: number,
+    palette: Uint32Array
+): void {
+    const span = (height - 1) * pitch + width;
+    if (width <= 0 || height <= 0 || !isValidAddress(mem, surfacePtr, span, "rw")) return;
+    const src = new Uint32Array(rgbaData.buffer, rgbaData.byteOffset, width * height);
+    const nearest = new Map<number, number>();
+    for (let y = 0; y < height; y++) {
+        const row = surfacePtr + y * pitch;
+        for (let x = 0; x < width; x++) {
+            const rgb = src[y * width + x] & 0x00ffffff;
+            if ((palette[mem[row + x]] & 0x00ffffff) === rgb) continue;
+            let index = nearest.get(rgb);
+            if (index === undefined) {
+                let best = Infinity;
+                index = 0;
+                for (let i = 0; i < 256; i++) {
+                    const dr = (palette[i] & 0xff) - (rgb & 0xff);
+                    const dg = ((palette[i] >>> 8) & 0xff) - ((rgb >>> 8) & 0xff);
+                    const db = ((palette[i] >>> 16) & 0xff) - (rgb >>> 16);
+                    const distance = dr * dr + dg * dg + db * db;
+                    if (distance < best) { best = distance; index = i; }
+                }
+                nearest.set(rgb, index);
+            }
+            mem[row + x] = index;
+        }
+    }
 }
 
 function convertGenericRGBAToSurface(

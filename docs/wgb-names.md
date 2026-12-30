@@ -55,6 +55,7 @@ is still listed, under its file name and without a description. Names are case-s
 | Midtown Madness 2 (Demo) | `midtown-madness2-demo.wgb` |
 | Crimson Skies (Demo) | `crimson-skies-demo.wgb` |
 | Empire Earth (Gold Edition) | `empire-earth-gold.wgb` |
+| Age of Empires II (Trial) | `age-of-empires-2-trial.wgb` |
 | Sid Meier's Civilization III (Complete) | `civilization3-complete.wgb` |
 | Command & Conquer: Red Alert | `cnc-red-alert.wgb` |
 | Close Combat II (A Bridge Too Far) | `close-combat-2.wgb` |

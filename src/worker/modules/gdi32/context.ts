@@ -166,6 +166,8 @@ export interface DcState {
      *  (faithful DDraw GetDC: the DC draws over the surface's own bits). ReleaseDC then writes
      *  the full canvas back to CPU and keeps the surface CPU-authoritative (no GPU readback). */
     surfaceSeeded?: boolean;
+    /** DC over a palettized surface: GDI does not antialias text at 8bpp. */
+    indexed?: boolean;
     /** Skip next EndPaint flush — WM_PAINT had no real guest pixels (pristine BitBlt). */
     skipOverlayFlush?: boolean;
     /** BeginPaint DC: EndPaint owns its publish, so it is never auto-published mid-paint. */
@@ -189,7 +191,7 @@ export const DC_STATE_FIELDS = {
     fontSize: 'save', fontQuality: 'save', textEscapement: 'save', textAlign: 'save', appliedFont: 'derive',
     appliedFillStyle: 'derive', hBrush: 'save', hPen: 'save', hFont: 'save', hBitmap: 'save', cachedImageData: 'derive',
     cachedPixels32: 'derive', imageDataDirty: 'derive', dirty: 'save', dirtyRect: 'save', windowBlit: 'save', hwnd: 'save',
-    pristine: 'save', surfaceSeeded: 'save', skipOverlayFlush: 'save', paintDc: 'save', ownDc: 'save', clip: 'save', saved: 'save',
+    pristine: 'save', surfaceSeeded: 'save', indexed: 'save', skipOverlayFlush: 'save', paintDc: 'save', ownDc: 'save', clip: 'save', saved: 'save',
 } as const satisfies Record<keyof DcState, FieldPolicy>;
 
 export const SAVED_DC_FIELDS = {
@@ -1537,6 +1539,11 @@ export class GDIContext {
         } catch {
             return false;
         }
+    }
+
+    markIndexedDC(hdc: number): void {
+        const state = this.hdcStates.get(hdc);
+        if (state) state.indexed = true;
     }
 
     /** True if this DC's canvas was seeded from surface pixels at GetDC (see seedSurfaceDC). */

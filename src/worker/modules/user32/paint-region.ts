@@ -21,6 +21,17 @@ const MAX_REGION_RECTS = 8;
 // @participant(user32)
 const updates = new Map<number, WindowUpdateState>();
 
+// @transient(wiring installed by createWindowExports, not guest state)
+let onRegionEmptied: (hwnd: number) => void = () => {};
+/** USER generates WM_PAINT from the update region, so whoever queues one must hear it empty. */
+export function setUpdateRegionEmptiedHook(hook: (hwnd: number) => void): void {
+    onRegionEmptied = hook;
+}
+
+function dropUpdate(hwnd: number): void {
+    if (updates.delete(hwnd)) onRegionEmptied(hwnd);
+}
+
 function normalizeClientRect(win: WindowInfo, rect: ClientRect): ClientRect | null {
     const left = Math.max(0, Math.min(rect.left, win.width));
     const top = Math.max(0, Math.min(rect.top, win.height));
@@ -115,7 +126,7 @@ export function validateWindow(hwnd: number, lpRect: ClientRect | null): void {
     if (!win) return;
 
     if (!lpRect) {
-        updates.delete(hwnd);
+        dropUpdate(hwnd);
         return;
     }
 
@@ -133,7 +144,7 @@ export function validateWindow(hwnd: number, lpRect: ClientRect | null): void {
     }
 
     state.rects = mergeUpdateRects(remaining);
-    if (state.rects.length === 0) updates.delete(hwnd);
+    if (state.rects.length === 0) dropUpdate(hwnd);
 }
 
 export function hasPendingUpdate(hwnd: number): boolean {
@@ -170,7 +181,7 @@ export function consumeNeedsErase(hwnd: number): boolean {
 
 /** BeginPaint validates (clears) the update region. */
 export function clearWindowUpdate(hwnd: number): void {
-    updates.delete(hwnd);
+    dropUpdate(hwnd);
 }
 
 export function removeWindowUpdate(hwnd: number): void {
