@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.15.0](https://github.com/ievans/bottleship/compare/v0.14.0...v0.15.0) (2026-12-30)
+
+
+### Features
+
+* add Combat Flight Simulator and fix its multiplayer ([#224](https://github.com/ievans/bottleship/issues/224)) ([8e3f3fd](https://github.com/ievans/bottleship/commit/8e3f3fdc2c1a0c9027bc0247f76d75a61441d3d9))
+* run Encarta 98 and its MindMaze game ([#222](https://github.com/ievans/bottleship/issues/222)) ([4279abb](https://github.com/ievans/bottleship/commit/4279abb0247b9870889a3d4f8a96b08de846256b))
+* run the Age of Empires II trial, with LAN play ([#226](https://github.com/ievans/bottleship/issues/226)) ([04b240f](https://github.com/ievans/bottleship/commit/04b240f1899e96a413f61278108f238cdf02c1f5))
+* start Command & Conquer: Red Alert and add it to the library ([#225](https://github.com/ievans/bottleship/issues/225)) ([b3bfd2d](https://github.com/ievans/bottleship/commit/b3bfd2df60c2123a3c0467d7fc7968c9e3ffd6c5))
+
+
+### Bug Fixes
+
+* GDI, USER and disc-reader gaps, and add The Oregon Trail and Oregon Trail II ([#221](https://github.com/ievans/bottleship/issues/221)) ([9bd9a21](https://github.com/ievans/bottleship/commit/9bd9a2129b1ffa024a06d14860b55dacc6ce5d79))
+
 ## [0.14.0](https://github.com/ievans/bottleship/compare/v0.13.0...v0.14.0) (2026-12-28)
 
 
