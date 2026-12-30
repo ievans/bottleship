@@ -1834,7 +1834,12 @@ export class WinmmMci {
             return error;
         };
 
-        if (!device.elementName) return finish(MCIERR_UNSUPPORTED_FUNCTION);
+        // mciseq and mciwave open without an element: the device then answers capability
+        // queries and has no media to play.
+        if (!device.elementName) {
+            return finish(this.isMciSequencer(device) || device.deviceType === "waveaudio"
+                ? MMSYSERR_NOERROR : MCIERR_UNSUPPORTED_FUNCTION);
+        }
         const path = this.resolveMciVideoVfsPath(device);
         if (!path) return finish(MCIERR_FILE_NOT_FOUND);
         const cached = this.readMciVideoFileSync(path);

@@ -614,6 +614,17 @@
     "enabled": true
   },
   {
+    "id": "encarta98",
+    "name": "Encarta 98",
+    "subtitle": "MindMaze",
+    "wgbUrl": "/apps/external-wgb/encarta98.wgb",
+    "coverUrl": "/covers/encarta98-mindmaze.jpg",
+    "description": "Explore an enchanted castle and answer trivia from the encyclopedia to lift its curse.",
+    "year": "1997",
+    "genre": "Trivia",
+    "enabled": true
+  },
+  {
     "id": "simcity-3000-unlimited",
     "name": "SimCity 3000",
     "subtitle": "Unlimited",
