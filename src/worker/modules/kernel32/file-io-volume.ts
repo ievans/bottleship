@@ -110,8 +110,9 @@ const FALLBACK_TOTAL_BYTES = 64 * 1024 * 1024 * 1024;
 const FALLBACK_FREE_BYTES = 32 * 1024 * 1024 * 1024;
 
 // GetDiskFreeSpace's outputs are cluster COUNTS in DWORDs; Windows itself clamps what it reports
-// there to 2GB so that pre-OSR2 callers' `clusters * sectors * bytes` arithmetic cannot overflow.
-const LEGACY_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+// there to under 2GB so that pre-OSR2 callers' `clusters * sectors * bytes` arithmetic cannot
+// overflow, signed or unsigned.
+const LEGACY_MAX_BYTES = 0x7fffffff;
 
 // @transient(host disk estimate, asked again on demand)
 let volumeTotalBytes = FALLBACK_TOTAL_BYTES;
