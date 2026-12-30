@@ -100,7 +100,7 @@ import {
     CONTROL_BORDER_SIZE,
     TCS_BOTTOM as TCS_BOTTOM_STYLE,
 } from './tab-control';
-import { restampOwnedPopups } from './paint-hooks';
+import { restampWindowsAbove } from './paint-hooks';
 import { controlTintColor, isControlTintArmed } from './control-tint';
 import { paintTraceEnabled, logChromeStamp, logOverlayMutation } from './paint-trace';
 
@@ -2347,9 +2347,9 @@ export function repaintChildControls(parentHwnd: number, only?: ControlPaintScop
     if (!legacy) restoreClientUnderStampedControls(parent, gdi, scope);
     paintChildControls(parentHwnd, hdc, gdi, scope);
     gdi.releaseDC(hdc);
-    // A controls-only repaint of a lower window would overpaint a modal it owns;
-    // the flat overlay has no Z-clip, so re-stamp any owned popup back on top.
-    restampOwnedPopups(parentHwnd);
+    // A controls-only repaint of a lower window would overpaint the windows above it;
+    // the flat overlay has no Z-clip, so re-stamp them back on top.
+    restampWindowsAbove(parentHwnd);
 }
 
 /** Hit-test system controls under a parent using parent-client coordinates. */

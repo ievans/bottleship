@@ -38,7 +38,7 @@ import {
     LIST_ITEM_H,
 } from './controls';
 import { requestOwnerDrawButtonPaint, requestSubclassedControlPaint } from './owner-draw';
-import { eraseControlOverlayRect, repaintDialogAfterContentChange, restampOwnedPopupsAbove } from './dialog-paint';
+import { eraseControlOverlayRect, repaintDialogAfterContentChange, restampWindowsAbove } from './dialog-paint';
 import { closeOpenComboboxes } from './control-interaction';
 import { getBitmapObjectDimensions, getIconObjectDimensions } from '../gdi32/bitmap-resolve';
 import { encodeAnsi, readAnsiOrWideFromGuest } from '../codepage-utils';
@@ -398,7 +398,7 @@ export function handleSystemControlMessage(
                     gdi.releaseDC(hdc);
                     // Painting a control straight to the flat overlay can bleed over a
                     // modal its owner sits under; keep the modal on top (no Z-clip).
-                    if (child.parent) restampOwnedPopupsAbove(child.parent);
+                    if (child.parent) restampWindowsAbove(child.parent);
                 }
             }
             return 0;

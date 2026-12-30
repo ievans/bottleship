@@ -6,6 +6,7 @@
  * (the owner chain, the sibling list, WS_VISIBLE, the cursor clip). Registering them one by
  * one at each call site is how a second, drifting copy of that state grows next to user32's.
  */
+import { getCaptionMouseWindow, handleCaptionMessage } from './caption-bar';
 import { getGdiMenuMouseWindow } from './menu-bar';
 import type { WindowManager } from '../../runtime/windowing/window-manager';
 import { recordLastActive } from './activation-messages';
@@ -27,5 +28,6 @@ export function installUser32WindowObservers(wm: WindowManager): void {
     wm.registerForegroundQueueObserver(releaseCursorClipOnForegroundSwitch);
     // The host view frames the foreground window, so it is re-derived when that changes.
     installHostViewPolicy(wm);
-    wm.registerNonClientMouseTargetResolver(getGdiMenuMouseWindow);
+    wm.registerNonClientMouseTargetResolver((x, y) => getGdiMenuMouseWindow(x, y) || getCaptionMouseWindow(x, y));
+    wm.registerNonClientButtonHandler(handleCaptionMessage);
 }

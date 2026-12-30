@@ -285,6 +285,17 @@ export class WindowManager {
         return this.windowStateProvider?.(win.hwnd)?.disabled ?? (win.style & WS_DISABLED) !== 0;
     }
 
+    private nonClientButtonHandler: ((message: number, screenX: number, screenY: number) => boolean) | null = null;
+
+    registerNonClientButtonHandler(handler: (message: number, screenX: number, screenY: number) => boolean): void {
+        this.nonClientButtonHandler = handler;
+    }
+
+    /** True when a button transition belongs to a title bar, so no client message is due. */
+    consumeNonClientButton(message: number, screenX: number, screenY: number): boolean {
+        return this.nonClientButtonHandler?.(message, screenX, screenY) ?? false;
+    }
+
     /**
      * Faithful mouse target for a screen point (Win32: capture → WindowFromPoint).
      * The Z-order WindowFromPoint walk is the primary, faithful path; the registered

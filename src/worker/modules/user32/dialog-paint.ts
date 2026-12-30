@@ -9,7 +9,7 @@ import { System } from '../../core/system';
 import { WindowInfo, windows, isEffectivelyVisible, getAbsoluteWindowPosition, getAncestorClipRect, getChildrenInPaintOrder, hasSystemControlChildren } from './shared-state';
 import { paintChildControls, repaintChildControls, restoreClientUnderStampedControls } from './controls';
 import { subtractRects } from '../gdi32/context';
-import { registerOwnedPopupRestamper } from './paint-hooks';
+import { registerWindowRestamper } from './paint-hooks';
 import { registerFullDialogRepainter, registerOverlayRepairRepainter } from './control-interaction';
 import { getWindowVisualBounds, eraseDialogOverlay, isGameContentOnScreen, isScreenOwnerWindow, repairOverlayWindowsOverlappingRect } from './dialog-overlay';
 import { invalidateWindow, hasPendingUpdate, type ClientRect } from './paint-region';
@@ -25,16 +25,13 @@ const WS_CHILD = 0x40000000;
 const WS_POPUP = 0x80000000;
 
 /**
- * Owned popup dialogs (a #32770 whose owner is `hwnd` or one of its descendants)
- * sit ABOVE `hwnd` in Win32 Z-order — an owned window is always above its owner.
- * The GDI overlay is a single flat canvas with no per-window clip region, so a
- * repaint of the lower owner (its background, its own controls, a WM_PAINT burst)
- * bleeds over those popups. Windows avoids this by clipping the owner's DC to
- * exclude windows above it; we instead re-stamp the popups on top after the owner
- * paints. Returned bottom→top (owner-chain / creation order) so nested modal
- * stacks re-composite in the right order.
+ * The windows above `hwnd` that a repaint of it can bleed over: the popups it owns (an
+ * owned window is always above its owner) and any other top-level window higher in the
+ * Z-order that overlaps it. The GDI overlay is one flat canvas with no visible region,
+ * where Windows clips a window's DC against everything above it; we re-stamp those
+ * windows on top after the lower one paints instead. Returned bottom→top.
  */
-function collectOwnedPopupsAbove(hwnd: number): number[] {
+export function collectWindowsAbove(hwnd: number): number[] {
     const out: number[] = [];
     const visit = (h: number): void => {
         const w = windows.get(h);
@@ -49,6 +46,25 @@ function collectOwnedPopupsAbove(hwnd: number): number[] {
         }
     };
     visit(hwnd);
+
+    let top = windows.get(hwnd);
+    while (top && (top.style & WS_CHILD) !== 0 && top.parent) top = windows.get(top.parent);
+    if (!top) return out;
+    const zOrder = System.getInstance().windowManager.getZOrder();
+    const index = zOrder.indexOf(top.handle);
+    if (index <= 0) return out;
+    const bounds = getWindowVisualBounds(top.handle);
+    if (!bounds) return out;
+    for (let i = index - 1; i >= 0; i--) {
+        const higher = windows.get(zOrder[i]);
+        if (!higher || out.includes(higher.handle) || (higher.style & WS_CHILD) !== 0) continue;
+        if (!higher.guestCustomPaint && higher.nativeClassName !== '#32770') continue;
+        if (!isEffectivelyVisible(higher) || higher.pendingDestroy || isScreenOwnerWindow(higher.handle)) continue;
+        const b = getWindowVisualBounds(higher.handle);
+        if (!b || b.x >= bounds.x + bounds.w || b.x + b.w <= bounds.x
+            || b.y >= bounds.y + bounds.h || b.y + b.h <= bounds.y) continue;
+        out.push(higher.handle);
+    }
     return out;
 }
 
@@ -510,9 +526,8 @@ export function paintDialogToOverlay(dialogHwnd: number, mode: 'full' | 'control
 
     paintWindowSubtreeToOverlay(dialogHwnd, hdc, new Set<number>(), mode);
 
-    // Restore Z-order on the flat overlay: re-stamp any owned popup dialogs that
-    // float above this window so an owner repaint never bleeds over its modal.
-    for (const popup of collectOwnedPopupsAbove(dialogHwnd)) {
+    // Restore Z-order on the flat overlay: re-stamp the windows above this one.
+    for (const popup of collectWindowsAbove(dialogHwnd)) {
         paintWindowSubtreeToOverlay(popup, hdc, new Set<number>(), 'full');
     }
 
@@ -522,13 +537,13 @@ export function paintDialogToOverlay(dialogHwnd: number, mode: 'full' | 'control
 }
 
 /**
- * Re-stamp owned popup dialogs above `hwnd` on top of the overlay. For repaint
+ * Re-stamp the windows above `hwnd` on top of the overlay. For repaint
  * paths that draw only a lower window's controls (repaintChildControls) rather
  * than routing through paintDialogToOverlay — without this, a control-only
- * repaint of an owner would leave its modal partially overpainted.
+ * repaint of a lower window would leave the one above partially overpainted.
  */
-export function restampOwnedPopupsAbove(hwnd: number): void {
-    const popups = collectOwnedPopupsAbove(hwnd);
+export function restampWindowsAbove(hwnd: number): void {
+    const popups = collectWindowsAbove(hwnd);
     if (popups.length === 0) return;
     const gdi = System.getInstance().gdiContext;
     const hdc = gdi.createOverlayDC();
@@ -569,7 +584,7 @@ function repaintOverlayWindowAfterErase(dialogHwnd: number): void {
 // avoid a dialog.ts <-> control-interaction.ts import cycle at module load.
 registerFullDialogRepainter(repaintDialogOverlayIfVisible);
 registerOverlayRepairRepainter(repaintOverlayWindowAfterErase);
-registerOwnedPopupRestamper(restampOwnedPopupsAbove);
+registerWindowRestamper(restampWindowsAbove);
 
 /**
  * Repaint after a control's content changed. For a standard dialog composited

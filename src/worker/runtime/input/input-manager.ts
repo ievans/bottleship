@@ -818,7 +818,9 @@ export class InputManager {
 
         // Button events are ALWAYS enqueued - they must not be lost!
         // Mouse moves can be skipped/coalesced, but clicks are discrete events.
-        if (leftDown !== wasLeftDown && deviceMouseMessages) {
+        if (leftDown !== wasLeftDown && deviceMouseMessages
+            && !this.windowManager.consumeNonClientButton(
+                leftDown ? WM_LBUTTONDOWN : WM_LBUTTONUP, screenX, screenY)) {
             let msg = leftDown ? WM_LBUTTONDOWN : WM_LBUTTONUP;
             if (leftDown) msg = this.checkDblClick(0, mouseTargetHwnd, clientX, clientY, WM_LBUTTONDOWN, WM_LBUTTONDBLCLK);
             this.windowManager.postInputMessage(mouseTargetHwnd, msg, wParamButtons, mouseLParam, screenX, screenY, 0, keyStateSnapshot);

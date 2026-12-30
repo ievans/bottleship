@@ -9,14 +9,14 @@
  * no such window.
  */
 
-/** Re-stamps modal popups floating above a window whose controls were repainted. */
+/** Re-stamps the windows above a window whose controls were repainted. */
 // @transient(wiring set at module init)
-let ownedPopupRestamper: ((hwnd: number) => void) | null = null;
+let windowRestamper: ((hwnd: number) => void) | null = null;
 
-export function registerOwnedPopupRestamper(fn: (hwnd: number) => void): void {
-    ownedPopupRestamper = fn;
+export function registerWindowRestamper(fn: (hwnd: number) => void): void {
+    windowRestamper = fn;
 }
 
-export function restampOwnedPopups(parentHwnd: number): void {
-    ownedPopupRestamper?.(parentHwnd);
+export function restampWindowsAbove(parentHwnd: number): void {
+    windowRestamper?.(parentHwnd);
 }
