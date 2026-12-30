@@ -1207,7 +1207,10 @@ function applyControlClassMouse(
                         repaintHost(control, hostHwnd);
                         notifyCommand(parentHwnd, LBN_SELCHANGE, control);
                     }
-                } else if (idx >= 0 && idx < state.items.length && idx !== state.selectedIndex) {
+                // A click notifies even when it lands on the selected row: apps that set
+                // the selection with LB_SETCURSEL wait for this to learn of the choice.
+                } else if (idx >= 0 && idx < state.items.length
+                    && (idx !== state.selectedIndex || message === WM_LBUTTONDOWN)) {
                     state.selectedIndex = idx;
                     state.caretIndex = idx;
                     Logger.log(LogCategory.USER32,
