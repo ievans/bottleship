@@ -568,6 +568,16 @@
     "enabled": true
   },
   {
+    "id": "cnc-red-alert",
+    "name": "Command & Conquer: Red Alert",
+    "wgbUrl": "/apps/external-wgb/cnc-red-alert.wgb",
+    "coverUrl": "/covers/cnc-red-alert-box.jpg",
+    "description": "Command the Allied or Soviet forces in Westwood's alternate-history Cold War, with campaigns and skirmish.",
+    "year": "1996",
+    "genre": "RTS",
+    "enabled": true
+  },
+  {
     "id": "close-combat-2",
     "name": "Close Combat II",
     "subtitle": "A Bridge Too Far",
@@ -589,6 +599,28 @@
     "year": "1999",
     "genre": "City Builder",
     "gogUrl": "https://www.gog.com/en/game/pharaoh_cleopatra",
+    "enabled": true
+  },
+  {
+    "id": "oregon-trail-2",
+    "name": "Oregon Trail II",
+    "subtitle": "25th Anniversary",
+    "wgbUrl": "/apps/external-wgb/oregon-trail-2.wgb",
+    "coverUrl": "/covers/oregon-trail-2-title.jpg",
+    "description": "Plan a wagon party, pick your route west and get everyone there alive.",
+    "year": "1995",
+    "genre": "Educational",
+    "enabled": true
+  },
+  {
+    "id": "oregon-trail-5",
+    "name": "The Oregon Trail",
+    "subtitle": "5th Edition",
+    "wgbUrl": "/apps/external-wgb/oregon-trail-5.wgb",
+    "coverUrl": "/covers/oregon-trail-5-box.jpg",
+    "description": "Lead a wagon party west, trading, crossing rivers and keeping everyone alive on the way.",
+    "year": "2001",
+    "genre": "Educational",
     "enabled": true
   },
   {

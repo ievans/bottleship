@@ -107,6 +107,7 @@ and the [smoke run instructions](harness.md#smoke-runs).
 | [Battlefield 1942 1.61b, expansions, and community mods](battlefield-1942.md) | single player playable / Galactic Conquest local warmup verified | |
 | Empire Earth (2.00, single player) | playable‡ | |
 | Empire Earth: The Art of Conquest (1.00, single player) | playable‡ | |
+| [Oregon Trail II (1.32)](oregon-trail-2.md) | playable through the first river crossing | |
 | Command & Conquer (Tiberian Dawn, Win95 edition) | playable | |
 | Command & Conquer: Red Alert (Win95 edition) | playable | |
 | Heart of Empty (Delphi, OpenGL) | playable | |

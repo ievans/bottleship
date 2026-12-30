@@ -233,6 +233,8 @@ interface DibScanRange {
     palette?: Uint8Array;
     bitSize?: number;
     bitmapWrite?: boolean;
+    mirrorX?: boolean;
+    mirrorY?: boolean;
 }
 
 /** DEBUG: encode a top-down RGBA buffer to PNG and post it to the main thread, which writes
@@ -530,6 +532,18 @@ function dibToCanvas(
         } else {
             Logger.warn(LogCategory.GDI32, `dibToCanvas: Unsupported bpp=${biBitCount}`);
             return false;
+        }
+    }
+
+    if (scan?.mirrorX || scan?.mirrorY) {
+        const pixels = new Uint32Array(rgbaData.buffer);
+        if (scan.mirrorX) {
+            for (let row = 0; row < drawHeight; row++) pixels.subarray(row * absWidth, (row + 1) * absWidth).reverse();
+        }
+        if (scan.mirrorY) {
+            // Reversing the whole image mirrors both axes, so undo X row by row.
+            pixels.reverse();
+            for (let row = 0; row < drawHeight; row++) pixels.subarray(row * absWidth, (row + 1) * absWidth).reverse();
         }
     }
 
@@ -1682,6 +1696,22 @@ export function createPaintingExports(): Record<string, ThunkImplementation> {
      */
     // @transient(constant table, built on first use)
     let cachedHalftoneEntries: Uint8Array | null = null;
+    /** DIB_PAL_COLORS: the color table holds WORD indices into the DC's selected palette. */
+    function palColorsTable(hdc: number, view: DataView, table: number, numColors: number): Uint8Array | null {
+        const selected = dcPalette.get(hdc);
+        const entries = selected === undefined || selected === STOCK_DEFAULT_PALETTE
+            ? defaultColorTable8() : paletteStore.get(selected);
+        if (!entries || numColors > 256 || table + 2 * numColors > view.byteLength) return null;
+        const palette = new Uint8Array(numColors * 4);
+        for (let i = 0; i < numColors; i++) {
+            const offset = view.getUint16(table + 2 * i, true) * 4;
+            if (offset + 3 >= entries.length) return null;
+            palette.set(entries.subarray(offset, offset + 3), i * 4);
+            palette[i * 4 + 3] = 255;
+        }
+        return palette;
+    }
+
     function defaultColorTable8(): Uint8Array {
         if (cachedHalftoneEntries) return cachedHalftoneEntries;
         const entries = new Uint8Array(256 * 4); // PALETTEENTRY[256]: R,G,B,flags
@@ -1940,8 +1970,32 @@ export function createPaintingExports(): Record<string, ThunkImplementation> {
         const rop = args[12];
         Logger.log(LogCategory.GDI32, `StretchDIBits: hdc=0x${hdc.toString(16)} dest=(${xDest},${yDest},${wDest}x${hDest}) src=(${xSrc},${ySrc},${wSrc}x${hSrc}) lpBits=0x${lpBits.toString(16)} lpBmi=0x${lpBmi.toString(16)}`);
 
-        const result = dibToCanvas(hdc, mem, lpBmi, lpBits, xDest, yDest, wDest, hDest, xSrc, ySrc, wSrc, hSrc);
-        return result ? (hSrc > 0 ? hSrc : hDest) : 0;
+        if (!lpBmi || !wSrc || !hSrc || !wDest || !hDest) return 0;
+        const view = new DataView(mem.buffer, mem.byteOffset, mem.byteLength);
+        const width = Math.abs(view.getInt32(lpBmi + 4, true));
+        const topDown = view.getInt32(lpBmi + 8, true) < 0;
+        let palette: Uint8Array | undefined;
+        if (iUsage === 1 && view.getUint16(lpBmi + 14, true) <= 8) {
+            const numColors = view.getUint32(lpBmi + 32, true) || 1 << view.getUint16(lpBmi + 14, true);
+            palette = palColorsTable(hdc, view, lpBmi + view.getUint32(lpBmi, true), numColors) ?? undefined;
+            if (!palette) return 0;
+        }
+
+        // A negative extent names the pixels ending at the origin, mirrored (gdi32 rect
+        // normalization). Source Y counts from the bitmap's first scan line.
+        const srcW = Math.abs(wSrc), srcH = Math.abs(hSrc);
+        const left = wSrc < 0 ? xSrc + wSrc + 1 : xSrc;
+        let firstScan = ySrc;
+        if (hSrc < 0) firstScan = topDown ? ySrc + hSrc + 1 : ySrc + hSrc - 1;
+        const mirrorX = (wSrc < 0) !== (wDest < 0);
+        const mirrorY = (hSrc < 0) !== (hDest < 0);
+
+        const result = dibToCanvas(hdc, mem, lpBmi, lpBits,
+            wDest < 0 ? xDest + wDest + 1 : xDest, hDest < 0 ? yDest + hDest + 1 : yDest,
+            Math.abs(wDest), Math.abs(hDest),
+            mirrorX ? width - left - srcW : left, Math.max(0, firstScan), srcW, srcH,
+            { uStartScan: Math.max(0, firstScan), scanLines: srcH, palette, mirrorX, mirrorY });
+        return result ? srcH : 0;
     };
 
     // CreateDIBSection - creates a DIB that applications can write to directly
@@ -2083,17 +2137,8 @@ export function createPaintingExports(): Record<string, ThunkImplementation> {
 
         let palette: Uint8Array | undefined;
         if (colorUse === 1 && numColors) {
-            const selected = dcPalette.get(hdc);
-            const entries = selected === undefined || selected === STOCK_DEFAULT_PALETTE
-                ? defaultColorTable8() : paletteStore.get(selected);
-            if (!entries) return 0;
-            palette = new Uint8Array(numColors * 4);
-            for (let i = 0; i < numColors; i++) {
-                const offset = view.getUint16(table + 2 * i, true) * 4;
-                if (offset + 3 >= entries.length) return 0;
-                palette.set(entries.subarray(offset, offset + 3), i * 4);
-                palette[i * 4 + 3] = 255;
-            }
+            palette = palColorsTable(hdc, view, table, numColors) ?? undefined;
+            if (!palette) return 0;
         }
 
         const bitmapDC = gdi.createBitmapDC(bitmap);
@@ -2143,7 +2188,16 @@ export function createPaintingExports(): Record<string, ThunkImplementation> {
             `SetDIBitsToDevice: hdc=0x${hdc.toString(16)} dest=(${xDest},${yDest}) size=${w}x${h} ` +
             `xSrc=${xSrc} ySrc=${ySrc} StartScan=${StartScan >>> 0} cLines=${cLines} uStartScan=${uStartScan} scanLines=${scanLines}`);
 
+        let palette: Uint8Array | undefined;
+        const view = new DataView(mem.buffer, mem.byteOffset, mem.byteLength);
+        if (ColorUse === 1 && lpbmi && view.getUint16(lpbmi + 14, true) <= 8) {
+            const numColors = view.getUint32(lpbmi + 32, true) || 1 << view.getUint16(lpbmi + 14, true);
+            palette = palColorsTable(hdc, view, lpbmi + view.getUint32(lpbmi, true), numColors) ?? undefined;
+            if (!palette) return 0;
+        }
+
         const result = dibToCanvas(hdc, mem, lpbmi, lpvBits, xDest, yDest, w, h, xSrc, ySrc, w, h, {
+            palette,
             uStartScan,
             scanLines,
         });
