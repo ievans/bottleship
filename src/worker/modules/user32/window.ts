@@ -1074,6 +1074,18 @@ export function defWindowProcSetCursor(
     };
 }
 
+// @transient(code binding, reassigned whenever the export table is built)
+let destroyWindowImpl: ((
+    ctx: X86Context, mem: Uint8Array, hWnd: number, stackCleanup: number,
+) => number | ThunkResult) | null = null;
+
+/** DestroyWindow for a thunk whose stack cleanup is not DestroyWindow's own. */
+export function destroyWindowFromThunk(
+    ctx: X86Context, mem: Uint8Array, hWnd: number, stackCleanup: number,
+): number | ThunkResult {
+    return destroyWindowImpl?.(ctx, mem, hWnd, stackCleanup) ?? 0;
+}
+
 export function createWindowExports(): Record<string, ThunkImplementation> {
     const exports: Record<string, ThunkImplementation> = {};
 
@@ -1642,8 +1654,9 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
     };
 
     // DestroyWindow - destroys the specified window
-    exports['DestroyWindow'] = (ctx, mem, args) => {
-        const hWnd = args[0];
+    const destroyWindow = (
+        ctx: X86Context, mem: Uint8Array, hWnd: number, stackCleanup: number,
+    ): number | ThunkResult => {
         Logger.log(LogCategory.USER32, `DestroyWindow(0x${hWnd.toString(16)})`);
 
         const windowInfo = windows.get(hWnd);
@@ -1708,7 +1721,6 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
         }
 
         const ownerHwnd = windowInfo.parent ?? 0;
-        const stackCleanup = 4;
         const sync = beginSyncDestroyDelivery(
             ctx, mem, hWnd, finalizeDestroy, stackCleanup,
             () => reactivateOwnerIfNeeded(hWnd, ownerHwnd),
@@ -1722,6 +1734,8 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
         // subtree and ran the owner reactivation. Done.
         return 1; // TRUE
     };
+    destroyWindowImpl = destroyWindow;
+    exports['DestroyWindow'] = (ctx, mem, args) => destroyWindow(ctx, mem, args[0], 4);
 
     // Deferred-destroy finalizer: actually remove a window from the maps. Called from
     // DispatchMessageW once WM_NCDESTROY has been delivered to the window's wndProc (so

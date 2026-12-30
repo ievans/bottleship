@@ -27,6 +27,7 @@ import { tryRichEditStreamMessage } from './rich-edit-stream';
 import { eraseControlOverlayRect, repaintDialogAfterContentChange } from './dialog-paint';
 import { handleAnimateMessage } from './animate-control';
 import { handleMciWndMessage } from '../msvfw32-mciwnd';
+import { destroyWindowFromThunk } from './window';
 import { windows, buttonCheckStates, registerWindowTimerKiller, registerRemovedTimerHook, finalizeWindowDestroy, getAbsoluteWindowPosition, getWindowByHandle, isEffectivelyVisible } from './shared-state';
 import { clearWindowUpdate, hasPendingUpdate, validateWindow } from './paint-region';
 import { translateKeyMessage } from './translate-message';
@@ -494,6 +495,7 @@ export function createMessageExports(): Record<string, ThunkImplementation> {
     const exports: Record<string, ThunkImplementation> = {};
 
     const WM_QUIT = 0x0012;
+    const WM_CLOSE = 0x0010;
     const WM_NULL = 0x0000;
     const PM_NOREMOVE = 0x0000;
     const PM_REMOVE = 0x0001;
@@ -1968,6 +1970,11 @@ export function createMessageExports(): Record<string, ThunkImplementation> {
                 if (sync) return sync;
                 return { value: plan.onParentResult(0) >>> 0, stackCleanup: 4 };
             }
+            // Every built-in class leaves WM_CLOSE to DefWindowProc, which destroys the window.
+            if (message === WM_CLOSE && window?.isSystemControl && !window.wndProcSubclassed) {
+                const destroyed = destroyWindowFromThunk(ctx, mem, hwnd, 4);
+                return typeof destroyed === 'object' ? destroyed : { value: 0, stackCleanup: 4 };
+            }
             if (window?.isSystemControl && !window.wndProcSubclassed) {
                 const result = handleSystemControlMessage(window, message, wParam, lParam, mem);
                 if (isContentChangingMessage(window, message)) {
@@ -2166,6 +2173,11 @@ export function createMessageExports(): Record<string, ThunkImplementation> {
                     ? tryRichEditStreamMessage(ctx, mem, targetWindow, msg, wParam, lParam, 16, 'SendMessage')
                     : null;
                 if (stream) return stream;
+
+                if (msg === WM_CLOSE) {
+                    const destroyed = destroyWindowFromThunk(ctx, mem, hWnd, 16);
+                    return typeof destroyed === 'object' ? destroyed : 0;
+                }
 
                 const result = handleSystemControlMessage(targetWindow, msg, wParam, lParam, mem);
                 // Repaint content changes done outside the HLE modal pump (games that
@@ -2440,6 +2452,7 @@ export function registerFastPathMessageFunctions(dispatcher: HleDispatcher): voi
     if (!dispatcher || typeof dispatcher.registerFastPath !== 'function') return;
 
     const WM_QUIT = 0x0012;
+    const WM_CLOSE = 0x0010;
 
     const fastPathPeekMessage: FastPathImplementation = (esp: number, dataView: DataView, mem8: Uint8Array): number | null => {
 
