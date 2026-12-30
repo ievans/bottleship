@@ -531,16 +531,33 @@ export function flushHeldWindowDCs(): void {
     }
 }
 
-/** Client-area memory DC; composited to overlay on EndPaint / ReleaseDC. */
-function createWindowClientDC(gdi: GDIContext, hWnd: number): number {
+const CS_OWNDC = 0x0020;
+
+function hasOwnDC(window: WindowInfo): boolean {
+    return (getWindowClassInfo(window)?.style & CS_OWNDC) !== 0;
+}
+
+/**
+ * Client-area memory DC; composited to overlay on EndPaint / ReleaseDC. A CS_OWNDC window
+ * answers every request with the same DC, attributes intact; GetWindowDC never does.
+ */
+function createWindowClientDC(gdi: GDIContext, hWnd: number, wholeWindow = false): number {
     const window = getWindowByHandle(hWnd);
     if (!window) {
         return gdi.createDC();
     }
     const { x, y } = getAbsoluteWindowPosition(window);
-    const hdc = gdi.createSizedMemoryDC(window.width, window.height);
+    const privateDC = !wholeWindow && hasOwnDC(window);
+    const existing = privateDC ? gdi.ownDCFor(hWnd) : 0;
+    if (existing) {
+        gdi.retargetWindowDC(existing, x, y, window.width, window.height);
+        // Reseeding would overwrite drawing that has not reached the screen yet.
+        if (gdi.hasUnpublishedPixels(existing)) return existing;
+    }
+    const hdc = existing || gdi.createSizedMemoryDC(window.width, window.height);
     if (hdc) {
         gdi.setDCWindow(hdc, hWnd);
+        if (privateDC) gdi.markOwnDC(hdc);
         if (!shouldSuppressWindowOverlay(hWnd, window)) {
             gdi.attachWindowBlit(hdc, x, y, window.width, window.height);
             // Prefer retained client backing over the flat overlay. The overlay already
@@ -665,12 +682,15 @@ function windowClientRect(window: WindowInfo): ClientRect {
     return { left: 0, top: 0, right: window.width, bottom: window.height };
 }
 
-/** WNDCLASS.hbrBackground, still in its raw (possibly COLOR_* + 1) form. */
-function getClassBackgroundBrush(window: WindowInfo): number {
-    const classInfo = window.classId !== undefined
+function getWindowClassInfo(window: WindowInfo) {
+    return window.classId !== undefined
         ? getWindowClass(window.classId)
         : (window.nativeClassName ? getWindowClassByName(window.nativeClassName) : undefined);
-    return (classInfo?.hbrBackground ?? 0) >>> 0;
+}
+
+/** WNDCLASS.hbrBackground, still in its raw (possibly COLOR_* + 1) form. */
+function getClassBackgroundBrush(window: WindowInfo): number {
+    return (getWindowClassInfo(window)?.hbrBackground ?? 0) >>> 0;
 }
 
 /**
@@ -792,6 +812,11 @@ export function runDefaultWindowPaint(
     if (!window || window.isSystemControl) return null;
     // Win32 does not re-enter WM_PAINT while WM_CREATE / WM_INITDIALOG is running.
     if (isWindowInitInProgress(hWnd)) return null;
+    // A guest that paints and then forwards WM_PAINT here (MFC's Default()) finds an empty
+    // update region, where Win32 draws nothing; repainting would erase what it just drew.
+    if (window.paintValidated && getWindowUpdateBounds(hWnd) === null) {
+        return { value: 0, stackCleanup };
+    }
 
     const system = System.getInstance();
     const callbackManager = system.process?.dispatcher?.callbackManager;
@@ -1625,12 +1650,11 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
             Logger.verbose(LogCategory.USER32, `DestroyWindow: window 0x${hWnd.toString(16)} already destroyed`);
             return 1;
         }
-        if (windowInfo.pendingDestroy) {
-            // Already torn down once (e.g. parent's child-loop ran, then the guest calls
-            // DestroyWindow on the same child) — its WM_DESTROY/WM_NCDESTROY are already
-            // queued; don't double-post.
-            return 1;
-        }
+        // A repeated call is a no-op, but a child destroyed from its parent's WM_DESTROY must
+        // still get its own teardown before this returns: the app frees the child's object
+        // next (MFC ~CWnd), so no message may reach that window afterwards.
+        if (windowInfo.pendingDestroy && !windowInfo.destroyedViaAncestor) return 1;
+        windowInfo.destroyedViaAncestor = false;
 
         clearAnimateState(hWnd);
         clearMciWndState(hWnd);
@@ -1657,7 +1681,8 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
         // from the immediately-following parent repair repaint.
         const markSubtree = (h: number): void => {
             const wi = windows.get(h);
-            if (!wi || wi.pendingDestroy) return;
+            if (!wi || (wi.pendingDestroy && h !== hWnd)) return;
+            wi.destroyedViaAncestor = h !== hWnd;
             wi.pendingDestroy = true;
             wi.visible = false;
             killWindowTimers(h);
@@ -1711,6 +1736,7 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
             }
         }
         windows.delete(hWnd);
+        System.getInstance().gdiContext.destroyOwnDC(hWnd);
         removeWindowPlacement(hWnd);
         removeWindowUpdate(hWnd);
         System.getInstance().windowManager.destroyWindow(hWnd);
@@ -2495,6 +2521,20 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
         return showWindowImpl(ctx, hWnd, 6 /* SW_MINIMIZE */, 4, 1);
     };
 
+    // USER invalidates the children too when the window lacks WS_CLIPCHILDREN, since its
+    // paint runs over them. Only self-painted controls need it here: the overlay restamps
+    // the chrome of the others itself.
+    const invalidateSelfPaintedChildren = (win: WindowInfo, rect: ClientRect | null): void => {
+        if (win.style & 0x02000000 /* WS_CLIPCHILDREN */) return;
+        for (const childHwnd of win.children) {
+            const child = windows.get(childHwnd);
+            if (!child?.visible || !child.guestCustomPaint || !child.wndProcSubclassed) continue;
+            if (rect && (child.x >= rect.right || child.x + child.width <= rect.left
+                || child.y >= rect.bottom || child.y + child.height <= rect.top)) continue;
+            requestSubclassedControlPaint(child);
+        }
+    };
+
     exports['InvalidateRect'] = (ctx, mem, args) => {
         const hWnd = args[0];
         const lpRect = args[1];
@@ -2511,6 +2551,7 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
 
         const win = windows.get(hWnd);
         if (win && !isEffectivelyVisible(win)) return 1;
+        if (win) invalidateSelfPaintedChildren(win, rect);
         if (win?.isSystemControl && win.parent && requestSubclassedControlPaint(win)) {
             invalidateControlColors(hWnd);
         } else if (win?.isSystemControl && win.parent) {
@@ -2546,7 +2587,7 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
     exports['GetWindowDC'] = (ctx, mem, args) => {
         const hWnd = args[0];
         const gdi = System.getInstance().gdiContext;
-        const hdc = createWindowClientDC(gdi, hWnd);
+        const hdc = createWindowClientDC(gdi, hWnd, true);
         Logger.log(LogCategory.USER32, `GetWindowDC(0x${hWnd.toString(16)}) -> 0x${hdc.toString(16)}`);
         return hdc;
     };
@@ -2597,8 +2638,10 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
             : null;
         const fErase = consumeNeedsErase(hWnd) || (pending === null && !pendingEraseRects.has(hWnd));
         clearWindowUpdate(hWnd);
+        if (window && pending) window.paintValidated = true;
 
-        if (updateBounds && hdc) {
+        // A private DC outlives the paint, so it takes only markPaintDC's removable clip.
+        if (updateBounds && hdc && !(window && hasOwnDC(window))) {
             const paintCtx = gdi.getDC(hdc);
             if (paintCtx) {
                 paintCtx.save();
@@ -2845,12 +2888,9 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
         return hwnd;
     };
 
-    // GetDesktopWindow: UT99 WinDrv uses this; returning 0x1 pseudo-handle may confuse
-    // games that pass the result to other APIs expecting a real window handle.
-    // Revert to returning the active window (fallback to 0x10000 shell desktop).
-    exports['GetDesktopWindow'] = () => {
-        return System.getInstance().windowManager.getActiveHwnd() || DESKTOP_HWND;
-    };
+    // Never an app window: GetWindow(desktop, GW_CHILD) must enumerate top-level windows
+    // (MFC BeginModalState disables whatever it finds there).
+    exports['GetDesktopWindow'] = () => DESKTOP_HWND;
 
     exports['SetFocus'] = (ctx, mem, args) => {
         const hWnd = args[0];

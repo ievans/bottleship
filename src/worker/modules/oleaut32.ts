@@ -355,6 +355,20 @@ export class Oleaut32 implements IModule {
 
         Object.assign(this.exports, this.safeArray.exports);
         Object.assign(this.exports, createVariantOpExports());
+
+        // An export is reachable by ordinal and by name; both must be the same function.
+        const aliases: Array<[number, string]> = [
+            [2, "SysAllocString"], [4, "SysAllocStringLen"], [8, "VariantInit"],
+            [15, "SafeArrayCreate"], [16, "SafeArrayDestroy"], [17, "SafeArrayGetDim"],
+            [18, "SafeArrayGetElemsize"], [19, "SafeArrayGetUBound"], [20, "SafeArrayGetLBound"],
+            [21, "SafeArrayLock"], [22, "SafeArrayUnlock"], [23, "SafeArrayAccessData"],
+            [24, "SafeArrayUnaccessData"], [25, "SafeArrayGetElement"], [26, "SafeArrayPutElement"],
+            [200, "GetErrorInfo"], [202, "CreateErrorInfo"],
+        ];
+        for (const [ordinal, name] of aliases) {
+            const impl = this.exports[name] ?? this.exports[`ord_${ordinal}`];
+            if (impl) this.exports[name] = this.exports[`ord_${ordinal}`] = impl;
+        }
     }
 
     reset(): void {

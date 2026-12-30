@@ -25,6 +25,7 @@ const ROOT_DIR_RECORD_OFFSET = 156; // byte offset of root dir record inside a V
 const ESCAPE_SEQUENCES_OFFSET = 88; // SVD escape sequences (32 bytes)
 
 const FLAG_DIRECTORY = 0x02;
+const FLAG_ASSOCIATED = 0x04;
 const FLAG_MULTI_EXTENT = 0x80;
 
 export interface IsoFileEntry {
@@ -161,7 +162,9 @@ function parseDirRecords(image: IsoImage, lba: number, size: number, joliet: boo
 
         // Special entries: "." (0x00) and ".." (0x01) — single byte identifiers.
         const isSpecial = nameLen === 1 && (nameRaw[0] === 0x00 || nameRaw[0] === 0x01);
-        if (!isSpecial) {
+        // An associated file (a Mac resource fork on hybrid discs) shares the name of the
+        // data file Windows shows, and is recorded ahead of it.
+        if (!isSpecial && !(flags & FLAG_ASSOCIATED)) {
             out.push({ lba: extLba, size: extSize, flags, name: decodeName(nameRaw, joliet) });
         }
         p += len;

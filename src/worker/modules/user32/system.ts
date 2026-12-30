@@ -893,6 +893,18 @@ export function createSystemExports(): Record<string, ThunkImplementation> {
         return handle;
     };
 
+    // Every guest thread runs on the one "Default" desktop. The caller does not own this
+    // handle, so CloseDesktop rejects it.
+    const THREAD_DESKTOP_HANDLE = 0xd0000000;
+    exports['GetThreadDesktop'] = (ctx, mem, args) => {
+        const scheduler = System.getInstance().scheduler;
+        if (!scheduler.getThreadStateById(args[0] >>> 0)) {
+            scheduler.setLastError(87 /* ERROR_INVALID_PARAMETER */);
+            return 0;
+        }
+        return THREAD_DESKTOP_HANDLE;
+    };
+
     exports['CloseDesktop'] = (ctx, mem, args) => {
         const hDesktop = args[0] >>> 0;
         Logger.verbose(LogCategory.USER32, `CloseDesktop(0x${hDesktop.toString(16)})`);

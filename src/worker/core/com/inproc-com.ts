@@ -138,15 +138,18 @@ export function resolveTreatAsClsid(clsid: string): string | null {
 }
 
 /**
- * Native activation as part of an existing guest routine. LoadLibraryW already
- * handles DllMain callbacks when its caller is a live callback return stub.
+ * DllGetClassObject on the registered in-process server, as part of an existing guest
+ * routine. LoadLibraryW already handles DllMain callbacks when its caller is a live
+ * callback return stub. Without `out` the pointer lands in a scratch slot and is returned
+ * as `object`. Null means no native server is registered for the class.
  */
-export function* createNativeInprocInRoutine(
-    process: Process, clsid: string, riid: number, ppv: number,
-): Generator<GuestCall, number | null, number> {
+export function* getNativeClassObjectInRoutine(
+    process: Process, clsid: string, iid: Uint8Array, out?: number,
+): Generator<GuestCall, { hr: number; object: number } | null, number> {
     const target = resolveTreatAsClass(clsid);
     const dllPath = resolveInprocDllPath(target);
-    if (!dllPath) return target === normalizeGuid(clsid) ? null : REGDB_E_CLASSNOTREG;
+    const failed = (hr: number) => ({ hr, object: 0 });
+    if (!dllPath) return target === normalizeGuid(clsid) ? null : failed(REGDB_E_CLASSNOTREG);
     const moduleName = dllPath.split(/[/\\]/).pop() ?? dllPath;
     const loadLibrary = resolveHleExportAddress(process.dispatcher, "kernel32", "LoadLibraryW");
     const pathOffset = 36;
@@ -158,34 +161,44 @@ export function* createNativeInprocInRoutine(
     const scratch = process.memory.alloc(pathOffset + pathBytes.length, "THUNK_DATA");
     try {
         if (!process.moduleRegistry.getByName(moduleName)) {
-            if (!loadLibrary) return REGDB_E_CLASSNOTREG;
+            if (!loadLibrary) return failed(REGDB_E_CLASSNOTREG);
             Mem.writeBytes(scratch + pathOffset, pathBytes);
             const loaded = yield { fn: loadLibrary, args: [scratch + pathOffset], tag: "inproc.LoadLibraryW" };
-            if (!loaded) return REGDB_E_CLASSNOTREG;
+            if (!loaded) return failed(REGDB_E_CLASSNOTREG);
         }
 
         const getClassObject = process.moduleRegistry.getExportAddress(moduleName, "DllGetClassObject");
-        if (!getClassObject) return REGDB_E_CLASSNOTREG;
-        const iidFactory = scratch + 16;
-        const factoryOut = scratch + 32;
+        if (!getClassObject) return failed(REGDB_E_CLASSNOTREG);
+        const slot = out ?? scratch + 32;
         Mem.writeBytes(scratch, guidToBytes(target));
-        Mem.writeBytes(iidFactory, guidToBytes(IID_CLASSFACTORY_NORMALIZED));
-        Mem.writeUint32(factoryOut, 0);
-        const factoryHr = yield { fn: getClassObject, args: [scratch, iidFactory, factoryOut], tag: "inproc.DllGetClassObject" };
-        if ((factoryHr | 0) < 0) return factoryHr;
-        const factory = Mem.readUint32(factoryOut) ?? 0;
-        if (!factory) return 0x80004005;
-        const memory = process.getCurrentMemory();
-        const release = readGuestVtblSlot(memory, factory, 2);
-        const create = readGuestVtblSlot(memory, factory, 3);
-        const result = create
-            ? yield { fn: create, args: [factory, 0, riid, ppv], tag: "inproc.CreateInstance" }
-            : 0x80004005;
-        if (release) yield { fn: release, args: [factory], tag: "inproc.ReleaseFactory" };
-        return result;
+        Mem.writeBytes(scratch + 16, iid);
+        if (out === undefined) Mem.writeUint32(slot, 0);
+        const hr = yield { fn: getClassObject, args: [scratch, scratch + 16, slot], tag: "inproc.DllGetClassObject" };
+        return { hr, object: out === undefined ? Mem.readUint32(slot) ?? 0 : 0 };
     } finally {
         process.memory.free(scratch);
     }
+}
+
+/** Native activation as part of an existing guest routine. */
+export function* createNativeInprocInRoutine(
+    process: Process, clsid: string, riid: number, ppv: number,
+): Generator<GuestCall, number | null, number> {
+    const activation = yield* getNativeClassObjectInRoutine(
+        process, clsid, guidToBytes(IID_CLASSFACTORY_NORMALIZED),
+    );
+    if (activation === null) return null;
+    const { hr: factoryHr, object: factory } = activation;
+    if ((factoryHr | 0) < 0) return factoryHr;
+    if (!factory) return 0x80004005;
+    const memory = process.getCurrentMemory();
+    const release = readGuestVtblSlot(memory, factory, 2);
+    const create = readGuestVtblSlot(memory, factory, 3);
+    const result = create
+        ? yield { fn: create, args: [factory, 0, riid, ppv], tag: "inproc.CreateInstance" }
+        : 0x80004005;
+    if (release) yield { fn: release, args: [factory], tag: "inproc.ReleaseFactory" };
+    return result;
 }
 
 function readGuestVtblSlot(mem: Uint8Array, objPtr: number, slot: number): number {
