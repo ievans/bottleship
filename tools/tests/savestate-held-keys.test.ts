@@ -13,6 +13,7 @@ function rig() {
     const wm = {
         getKeyboardTargetWindow: () => win,
         getMouseTargetWindow: () => win,
+        consumeNonClientButton: () => false,
         getCaptureHwnd: () => 0,
         getWindow: () => win,
         getTopLevelAncestor: () => win.hwnd,
