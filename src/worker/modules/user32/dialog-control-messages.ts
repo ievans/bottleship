@@ -37,7 +37,7 @@ import {
     comboBoxItemHeight,
     LIST_ITEM_H,
 } from './controls';
-import { requestSubclassedControlPaint } from './owner-draw';
+import { requestOwnerDrawButtonPaint, requestSubclassedControlPaint } from './owner-draw';
 import { eraseControlOverlayRect, repaintDialogAfterContentChange, restampOwnedPopupsAbove } from './dialog-paint';
 import { closeOpenComboboxes } from './control-interaction';
 import { getBitmapObjectDimensions, getIconObjectDimensions } from '../gdi32/bitmap-resolve';
@@ -477,6 +477,8 @@ export function handleSystemControlMessage(
                 if (wmWin) wmWin.style = child.style;
             }
             if (child.parent) repaintDialogAfterContentChange(child.parent);
+            // Only the guest can draw an owner-draw face, so ask for it (Wine OB_Paint).
+            requestOwnerDrawButtonPaint(child);
             return 0;
         case STM_SETIMAGE: {
             const prevHandle = controlImageHandles.get(child.handle) ?? 0;

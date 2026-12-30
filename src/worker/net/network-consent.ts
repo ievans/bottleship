@@ -16,7 +16,7 @@ import type { ThunkImplementation, ThunkResult } from "../core/thunking/thunk-di
 
 export type NetworkConsentMode = "off" | "ask";
 export type NetworkConsentDecision = "undecided" | "granted" | "denied";
-export type NetworkConsentApi = "winsock" | "directplay" | "directplay8";
+export type NetworkConsentApi = "winsock" | "directplay" | "directplay8" | "ipx";
 export interface NetworkConsentReason { api: NetworkConsentApi; operation: string; target?: string }
 export interface NetworkConsentRequest extends NetworkConsentReason { id: number }
 /** What a gate tells its caller: run the real call, refuse it, or wait for the host. */

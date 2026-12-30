@@ -579,6 +579,16 @@
     "enabled": true
   },
   {
+    "id": "cnc-red-alert",
+    "name": "Command & Conquer: Red Alert",
+    "wgbUrl": "/apps/external-wgb/cnc-red-alert.wgb",
+    "coverUrl": "/covers/cnc-red-alert-box.jpg",
+    "description": "Command the Allied or Soviet forces in Westwood's alternate-history Cold War, with campaigns and skirmish.",
+    "year": "1996",
+    "genre": "RTS",
+    "enabled": true
+  },
+  {
     "id": "close-combat-2",
     "name": "Close Combat II",
     "subtitle": "A Bridge Too Far",
@@ -681,6 +691,18 @@
     "year": "2004",
     "genre": "FPS",
     "gogUrl": "https://www.gog.com/en/game/star_wars_battlefront",
+    "ownCopy": true,
+    "enabled": true
+  },
+  {
+    "id": "combat-flight-simulator",
+    "name": "Microsoft Combat Flight Simulator",
+    "subtitle": "Your own copy",
+    "wgbUrl": "/apps/combat-flight-simulator.wgb",
+    "coverUrl": "/covers/combat-flight-simulator-box.jpg",
+    "description": "Fly Allied and German fighters over wartime Europe in missions, campaigns or quick dogfights.",
+    "year": "1998",
+    "genre": "Flight sim",
     "ownCopy": true,
     "enabled": true
   }

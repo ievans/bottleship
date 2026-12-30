@@ -1731,6 +1731,21 @@ export function createPaintingExports(): Record<string, ThunkImplementation> {
         return entries;
     }
 
+    /** DEFAULT_PALETTE's own entries: the 20 static system colours. */
+    // @transient(constant table, built on first use)
+    let cachedStockEntries: Uint8Array | null = null;
+    function stockPaletteEntries(): Uint8Array {
+        if (cachedStockEntries) return cachedStockEntries;
+        const entries = new Uint8Array(STATIC_SYSTEM_COLORS.length * 4);
+        STATIC_SYSTEM_COLORS.forEach((rgb, i) =>
+            entries.set([(rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff], i * 4));
+        cachedStockEntries = entries;
+        return entries;
+    }
+
+    const readablePalette = (hPal: number): Uint8Array | undefined =>
+        (hPal >>> 0) === STOCK_DEFAULT_PALETTE ? stockPaletteEntries() : paletteStore.get(hPal);
+
     // CreateHalftonePalette - the standard 256-colour halftone palette. Apps that load a
     // >256-colour DIB take this branch instead of building a palette from the colour
     // table, and then Select/RealizePalette it before every blit; a failed create is an
@@ -1844,7 +1859,7 @@ export function createPaintingExports(): Record<string, ThunkImplementation> {
         const pPalEntries = args[3]; // pointer to PALETTEENTRY array (output)
         Logger.verbose(LogCategory.GDI32, `GetPaletteEntries(hPal=0x${hPal.toString(16)}, start=${iStart}, count=${cEntries})`);
 
-        const entries = paletteStore.get(hPal);
+        const entries = readablePalette(hPal);
         if (!entries) {
             return 0;
         }
@@ -1870,7 +1885,7 @@ export function createPaintingExports(): Record<string, ThunkImplementation> {
         const targetG = (colorRef >> 8) & 0xff;
         const targetB = (colorRef >> 16) & 0xff;
 
-        const entries = paletteStore.get(hPal);
+        const entries = readablePalette(hPal);
         if (!entries) {
             Logger.verbose(LogCategory.GDI32,
                 `GetNearestPaletteIndex(hPal=0x${hPal.toString(16)}, color=0x${colorRef.toString(16)}) -> CLR_INVALID`);

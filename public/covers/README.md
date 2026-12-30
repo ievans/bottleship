@@ -58,6 +58,8 @@ Sources for the demo covers added in October 2026:
 
 | `star-wars-battlefront-box.jpg` | Star Wars: Battlefront (Classic, 2004) | [Steam store capsule](https://steamcdn-a.akamaihd.net/steam/apps/1058020/capsule_616x353.jpg) |
 | `age-of-empires-2-box.jpg` | Age of Empires II: The Age of Kings (1999), PC CD case front | [Internet Archive disc scan](https://archive.org/details/age-of-empires2aok), cropped and resized |
+| `combat-flight-simulator-box.jpg` | Microsoft Combat Flight Simulator: WWII Europe Series, Atari reissue jewel case | [Internet Archive item image](https://archive.org/details/microsoft-combat-flight-simulator-wwii-europe-series_202207), resized |
+| `cnc-red-alert-box.jpg` | Command & Conquer: Red Alert (1996), original PC box | [Internet Archive scan](https://archive.org/details/command-conquer-red-alert-1), front resized to 600 px wide |
 | `encarta98-mindmaze.jpg` | Encarta 98 Encyclopedia (1997), MindMaze title art | Composed from a screenshot of the game's MindMaze title screen |
 
 A game added in the browser has no catalog entry. If its bundle carries no cover, the library uses

@@ -93,6 +93,12 @@ test("native ANSI interface shapes and synchronous error contracts", () => {
     expect(receive(0x10000, 0, 0)).toBe(DP.NOMESSAGES);
     expect(call("CreatePlayer", [0, 0, 0, 0, 0, 0])).toBe(DP.NOSESSIONS);
 });
+test("DirectPlayCreate(GUID_NULL) returns an object with no service provider bound", () => {
+    bytes(0x2100, "0".repeat(32));
+    expect(exports.directplaycreate({ esp: 0x9000 } as X86Context, mem, [0x2100, 0x2200, 0])).toBe(DP.OK);
+    primary = read(0x2200); expect(primary).not.toBe(0);
+    expect(call("GetMessageCount", [0, 0x4000], "IDirectPlay")).toBe(DP.UNINITIALIZED);
+});
 test("per-object sessions and QueryInterface tear-offs preserve COM identity with distinct ABI vtables", () => {
     initialize(); const first = primary, second = object(); primary = second;
     expect(call("GetMessageCount", [0, 0x4000])).toBe(DP.UNINITIALIZED); primary = first;

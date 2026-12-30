@@ -2146,7 +2146,8 @@ export const exports: Record<string, ThunkImplementation> = (() => {
         const hHeap = args[0];
         const dwFlags = args[1];
         const lpMem = args[2];
-        const dwBytes = args[3] >>> 0;
+        // As in HeapAlloc: zero bytes is a live, freeable block, not a failure.
+        const dwBytes = Math.max(args[3] >>> 0, 1);
 
         Logger.verboseLazy(LogCategory.KERNEL32,
             () => `HeapReAlloc(0x${hHeap.toString(16)}, 0x${dwFlags.toString(16)}, 0x${lpMem.toString(16)}, ${dwBytes})`);
@@ -2155,11 +2156,6 @@ export const exports: Record<string, ThunkImplementation> = (() => {
         const system = System.getInstance();
         const process = system.process;
         if (process) {
-            if (dwBytes === 0) {
-                system.scheduler.setLastError(8);
-                Logger.warn(LogCategory.KERNEL32, `HeapReAlloc refused size 0 ${formatCallSite(ctx, mem, 4, [0x38, 0x44], [0])}`);
-                return 0;
-            }
             const memSize = process.getCurrentMemory().length;
             if (dwBytes > memSize || dwBytes > 0x20000000) {
                 system.scheduler.setLastError(8);
@@ -3570,7 +3566,7 @@ export const heapSizeFastPath: FastPathImplementation = (esp: number, view: Data
 };
 
 // HeapReAlloc serves only the cases that keep the block put. A grow that must move
-// is a real allocation, and a refusal (size 0 / oversize) is what the guest turns
+// is a real allocation, and a refusal (oversize) is what the guest turns
 // into bad_alloc — both stay on the slow tier, which owns the copy, the free funnel
 // and the call-site diagnostics that name the caller.
 export const heapReAllocFastPath: FastPathImplementation = (esp: number, view: DataView, mem8: Uint8Array) => {

@@ -207,12 +207,21 @@ describe("HeapSize / HeapReAlloc fast path == slow path", () => {
         expect(fastReAlloc(0, ptr, 16)).toBeNull();
     });
 
-    test("size 0 and an oversize request defer to the slow tier's diagnostics", () => {
+    test("size 0 and an oversize request defer to the slow tier", () => {
         const ptr = slabBlock(0xC0000, 0);
         expect(fastReAlloc(0, ptr, 0)).toBeNull();
         expect(fastReAlloc(0, ptr, 0x20000001)).toBeNull();
-        expect(slowReAlloc(0, ptr, 0)).toBe(0);
+        expect(slowReAlloc(0, ptr, 0x20000001)).toBe(0);
         expect(lastError).toBe(8);
+    });
+
+    test("a realloc to zero bytes succeeds with a live block, in place or not", () => {
+        const ptr = slabBlock(0xC1000, 0);
+        expect(slowReAlloc(0, ptr, 0)).toBe(ptr);
+        const fromNull = slowReAlloc(0, 0, 0);
+        expect(fromNull).toBeGreaterThan(0);
+        expect(slowSize(fromNull)).not.toBe(SIZE_T_MINUS_ONE);
+        expect(lastError).toBe(0);
     });
 
     test("a VirtualAlloc pointer is never resized in place by the fast tier", () => {
