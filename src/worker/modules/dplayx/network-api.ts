@@ -1235,13 +1235,15 @@ export class DirectPlayNetworkApi {
             Mem.writeUint32(a[1], 0);
             if (a[2]) return 0x80040110;
             if (a[0] && !this.valid(a[0], 16)) return DP.INVALIDPARAMS;
-            if (a[0] && !PROVIDERS.some(p => p.guid === hex(Mem.readBytes(a[0], 16)!))) return DP.UNAVAILABLE;
+            // GUID_NULL asks for an object with no service provider bound yet.
+            const requested = a[0] ? hex(Mem.readBytes(a[0], 16)!) : ZERO_GUID;
+            if (requested !== ZERO_GUID && !PROVIDERS.some(p => p.guid === requested)) return DP.UNAVAILABLE;
             const obj = ComObjectFactory.create(IID1, this.tables().IDirectPlay.address);
             if (!obj) return DP.UNAVAILABLE;
             const addr = allocateComObject(this.process.memory, this.process.getCurrentMemory(), this.tables().IDirectPlay.address);
             resource.mapAddressToHandle(addr, obj.handle);
             const state = this.state(addr)!; state.interfaces.set("IDirectPlay", addr);
-            if (a[0]) { const hr = state.session.initialize(); if (hr) { obj.release(); return hr; } }
+            if (requested !== ZERO_GUID) { const hr = state.session.initialize(); if (hr) { obj.release(); return hr; } }
             Mem.writeUint32(a[1], addr); return DP.OK;
         };
         exports["directplaycreate"] = create; exports["ord_1"] = create;
