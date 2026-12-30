@@ -64,6 +64,8 @@ export interface WindowInfo {
      *  means "not yet", not "never" — the guest has had no WM_PAINT to answer — so USER's
      *  default chrome must not be published ahead of it. */
     paintCycleRan?: boolean;
+    /** The guest's own BeginPaint consumed the last update region; nothing is invalid since. */
+    paintValidated?: boolean;
     guestValidatedPaint?: boolean;
     /** A system control whose wndProc the guest replaced via SetWindowLong(GWL_WNDPROC)
      *  — i.e. it paints itself (MFC subclassing). We deliver WM_PAINT to it instead of
@@ -89,6 +91,8 @@ export interface WindowInfo {
      *  WM_NCDESTROY is dispatched to its wndProc (so MFC's OnNcDestroy detaches the CWnd
      *  from afxMapHWND), then it is finalized/removed. See window.ts DestroyWindow. */
     pendingDestroy?: boolean;
+    /** Pending only because an ancestor is going: its own DestroyWindow still runs. */
+    destroyedViaAncestor?: boolean;
     /** Native dialog shown while the DDraw flip chain owns the screen (exclusive
      *  fullscreen). The presenter composites these windows' rects from the GDI overlay
      *  on top of every flip, and mouse routing prefers them. See dialog-overlay.ts. */
@@ -565,7 +569,12 @@ export function getChildWindowExclusions(
             visited.add(childHwnd);
             const child = windows.get(childHwnd);
             if (!child || !child.visible) continue;
-            if (child.isSystemControl) { walk(childHwnd); continue; }
+            // ...unless its subclass has painted it: then we no longer stamp it, so a parent
+            // blit over it would erase pixels nothing brings back.
+            if (child.isSystemControl && !(child.guestCustomPaint && child.wndProcSubclassed)) {
+                walk(childHwnd);
+                continue;
+            }
             if (child.width <= 0 || child.height <= 0) continue;
             // Concern 1 + 2 together: drop the hole only when GDI would not have clipped
             // this child out AND the caller restamps it. Restricted to DIRECT children
@@ -777,6 +786,16 @@ export const buttonCheckStates: Map<number, number> = new Map();
 export interface ListControlItem {
     text: string;
     data: number;  // CB_SETITEMDATA / LB_SETITEMDATA
+    /** Selection of a multiple/extended-selection listbox; single-select uses selectedIndex. */
+    selected?: boolean;
+}
+
+export const LBS_MULTIPLESEL = 0x0008;
+export const LBS_EXTENDEDSEL = 0x0800;
+
+export function isMultiSelectList(control: { style: number; systemControlClass?: string }): boolean {
+    return (control.systemControlClass ?? '').trim().toLowerCase() === 'listbox'
+        && (control.style & (LBS_MULTIPLESEL | LBS_EXTENDEDSEL)) !== 0;
 }
 export interface ListControlState {
     items: ListControlItem[];
@@ -1120,10 +1139,10 @@ export const WINDOW_INFO_FIELDS = {
     userData: 'save', createParam: 'save', cbWndExtra: 'save', extraBytes: 'save', hMenu: 'save', controlId: 'save',
     isSystemControl: 'save', systemControlClass: 'save', externalPaintManaged: 'save', lastActivePopupHwnd: 'save',
     nativeClassName: 'save', fontHandle: 'save', touchWindowFlags: 'save', dialogDefaultId: 'save',
-    dialogBaseUnitX: 'save', dialogBaseUnitY: 'save', guestCustomPaint: 'save', paintCycleRan: 'save',
+    dialogBaseUnitX: 'save', dialogBaseUnitY: 'save', guestCustomPaint: 'save', paintCycleRan: 'save', paintValidated: 'save',
     wndProcSubclassed: 'save', createSyncVisibleDelivered: 'save', sizeMovePending: 'save', createSyncActivationDelivered: 'save',
     activationDelivered: 'save', dialogInitInProgress: 'transient', createInProgress: 'transient',
-    pendingDestroy: 'save', overlayOnFlipScreen: 'save', lastOverlayFillBounds: 'host',
+    pendingDestroy: 'save', destroyedViaAncestor: 'save', overlayOnFlipScreen: 'save', lastOverlayFillBounds: 'host',
     guestValidatedPaint: 'host',
 } as const satisfies Record<keyof WindowInfo, FieldPolicy>;
 
@@ -1159,7 +1178,7 @@ function savedWindow(w: WindowInfo) {
 }
 
 function savedList(l: ListControlState): ListControlState {
-    return { ...pickDefined(l, LIST_CONTROL_FIELDS), items: l.items.map(i => ({ text: i.text, data: i.data })) };
+    return { ...pickDefined(l, LIST_CONTROL_FIELDS), items: l.items.map(i => ({ text: i.text, data: i.data, selected: i.selected })) };
 }
 
 export function captureUser32Windows(): User32WindowState {

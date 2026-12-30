@@ -9,7 +9,11 @@ import { lookupHleComClass, releaseHleComServerLoads, leaveComApartment, capture
 import { SystemResourceProvider } from "../core/resources/system-resource-provider";
 import { allocateComObject } from "../core/com/com-memory";
 import { installComVtable, ComVtableMethod, type InstalledComVtable } from "../core/com/install-com-vtable";
-import { tryInprocCoCreateInstance, startInprocFromFactory } from "../core/com/inproc-com";
+import {
+    tryInprocCoCreateInstance, startInprocFromFactory, getNativeClassObjectInRoutine,
+    resolveInprocDllPath, resolveTreatAsClsid,
+} from "../core/com/inproc-com";
+import { runGuestRoutine, type GuestRoutine } from "../core/thunking/guest-routine";
 import { Mem } from "../core/memory/mem-accessor";
 import { isValidAddress } from "../core/memory/address-guard";
 import { readGuidFromMem } from "../core/com/typelib/typelib-types";
@@ -351,9 +355,20 @@ export class Ole32 implements IModule {
             Mem.writeUint32(out, 0);
             if (!isValidAddress(mem, clsid, 16, "r") || !isValidAddress(mem, iid, 16, "r")) return E_POINTER;
             if (reserved) return E_INVALIDARG;
-            const registered = lookupHleComClass(this.process, readGuidFromMem(mem, clsid));
-            if (!registered || !(context & 1) || !registered.server.acquireLoaderReference()) return REGDB_E_CLASSNOTREG;
-            return registered.server.getClassObject(ctx, clsid, iid, out);
+            const classId = readGuidFromMem(mem, clsid);
+            const registered = lookupHleComClass(this.process, classId);
+            if (registered) {
+                if (!(context & 1) || !registered.server.acquireLoaderReference()) return REGDB_E_CLASSNOTREG;
+                return registered.server.getClassObject(ctx, clsid, iid, out);
+            }
+            if (!(context & 1) || !resolveInprocDllPath(resolveTreatAsClsid(classId) ?? this.normalizeGuid(classId))) {
+                return REGDB_E_CLASSNOTREG;
+            }
+            const process = this.process;
+            const iidBytes = mem.slice(iid, iid + 16);
+            return runGuestRoutine(ctx, mem, (function* (): GuestRoutine {
+                return (yield* getNativeClassObjectInRoutine(process, classId, iidBytes, out))?.hr ?? REGDB_E_CLASSNOTREG;
+            })(), 20, "CoGetClassObject");
         };
 
         // CoSetProxyBlanket - set authentication on a proxy. Everything here is

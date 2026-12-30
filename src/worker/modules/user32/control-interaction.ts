@@ -22,6 +22,9 @@ import {
     getGroupSiblingRange,
     setCapture,
     releaseCapture,
+    isMultiSelectList,
+    LBS_EXTENDEDSEL,
+    type ListControlState,
 } from './shared-state';
 import type { ControlDamage } from './controls';
 import {
@@ -96,6 +99,8 @@ const WM_VSCROLL     = 0x0115;
 const WM_KEYDOWN     = 0x0100;
 
 const MK_LBUTTON = 0x0001;
+const MK_SHIFT = 0x0004;
+const MK_CONTROL = 0x0008;
 const WS_CHILD_CI = 0x40000000;
 const WS_DISABLED_CI = 0x08000000;
 const WS_VSCROLL_CI = 0x00200000;
@@ -1074,6 +1079,22 @@ function cancelStalePress(message: number, hitHwnd: number, hostHwnd: number): v
     repaintHost(pressed, hostHwnd);
 }
 
+/** Win32 click semantics: MULTIPLESEL toggles; EXTENDEDSEL replaces unless Ctrl/Shift is held. */
+function selectInMultiList(control: WindowInfo, state: ListControlState, idx: number, keys: number): void {
+    const extended = (control.style & LBS_EXTENDEDSEL) !== 0;
+    if (extended && (keys & MK_SHIFT) !== 0) {
+        const lo = Math.min(state.caretIndex, idx), hi = Math.max(state.caretIndex, idx);
+        for (let i = 0; i < state.items.length; i++) state.items[i].selected = i >= lo && i <= hi;
+        return; // the caret stays as the range anchor
+    }
+    if (extended && (keys & MK_CONTROL) === 0) {
+        for (let i = 0; i < state.items.length; i++) state.items[i].selected = i === idx;
+    } else {
+        state.items[idx].selected = !state.items[idx].selected;
+    }
+    state.caretIndex = idx;
+}
+
 /**
  * Our stand-in for a control CLASS's own window procedure (Wine button.c
  * ButtonWndProc_common, listbox.c, combo.c): the class proc is what turns a
@@ -1164,8 +1185,10 @@ function applyControlClassMouse(
                 listboxDragHwnd = 0;
                 return true;
             }
+            const multi = isMultiSelectList(control);
             // Dragging with the button down keeps moving the selection, as Win32 does.
             if (message === WM_MOUSEMOVE) {
+                if (multi) return false;
                 if (listboxDragHwnd !== control.handle || (wParam & MK_LBUTTON) === 0) {
                     if ((wParam & MK_LBUTTON) === 0) listboxDragHwnd = 0;
                     return false;
@@ -1177,7 +1200,14 @@ function applyControlClassMouse(
                 const { y: absY } = getAbsoluteWindowPosition(control);
                 const idx = state.topIndex
                     + Math.floor((screenY - absY - controlClientInset(control)) / LIST_ITEM_H);
-                if (idx >= 0 && idx < state.items.length && idx !== state.selectedIndex) {
+                if (multi) {
+                    // A double click's first press already toggled the item.
+                    if (idx >= 0 && idx < state.items.length && message === WM_LBUTTONDOWN) {
+                        selectInMultiList(control, state, idx, wParam);
+                        repaintHost(control, hostHwnd);
+                        notifyCommand(parentHwnd, LBN_SELCHANGE, control);
+                    }
+                } else if (idx >= 0 && idx < state.items.length && idx !== state.selectedIndex) {
                     state.selectedIndex = idx;
                     state.caretIndex = idx;
                     Logger.log(LogCategory.USER32,
@@ -1367,7 +1397,8 @@ export function handleSystemControlKey(
         const state = getOrCreateListState(control.handle);
         if (state.items.length === 0) return false;
         const page = Math.max(1, listVisibleCountOf(control));
-        const from = state.selectedIndex < 0 ? 0 : state.selectedIndex;
+        const multi = isMultiSelectList(control);
+        const from = multi ? state.caretIndex : state.selectedIndex < 0 ? 0 : state.selectedIndex;
         let next = from;
         switch (vKey) {
             case VK_UP:    next = from - 1; break;
@@ -1376,10 +1407,21 @@ export function handleSystemControlKey(
             case VK_NEXT:  next = from + page; break;
             case VK_HOME:  next = 0; break;
             case VK_END:   next = state.items.length - 1; break;
+            case VK_SPACE:
+                if (!multi) return false;
+                selectInMultiList(control, state, from, MK_CONTROL);
+                notifyCommand(parentHwnd, LBN_SELCHANGE, control);
+                break;
             default: return false;
         }
         next = Math.max(0, Math.min(state.items.length - 1, next));
-        if (next !== state.selectedIndex) {
+        if (multi) {
+            state.caretIndex = next;
+            if (control.style & LBS_EXTENDEDSEL && vKey !== VK_SPACE) {
+                selectInMultiList(control, state, next, 0);
+                notifyCommand(parentHwnd, LBN_SELCHANGE, control);
+            }
+        } else if (next !== state.selectedIndex) {
             state.selectedIndex = next;
             state.caretIndex = next;
             notifyCommand(parentHwnd, LBN_SELCHANGE, control);

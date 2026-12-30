@@ -5,6 +5,7 @@
  * DialogBoxParam uses callback chaining (same pattern as CreateWindowEx) to invoke dlgProc.
  */
 
+import { DESKTOP_HWND } from '../../runtime/windowing/window-manager';
 import { ThunkImplementation, ThunkResult } from '../../core/thunking/thunk-dispatcher';
 import { Logger, LogCategory } from '../../core/logger';
 import { Marshaler } from '../../core/memory/marshaler';
@@ -705,6 +706,7 @@ function runModalDialog(
     /** stdcall bytes the CALLING thunk pops; DialogBoxParam's five args by default. */
     callerStackCleanup: number = 5 * 4,
 ): any {
+    if (hWndParent === DESKTOP_HWND) hWndParent = 0; // the desktop is never an owner
     if (!lpDialogFunc) {
         Logger.warn(LogCategory.USER32, `${label}: No dlgProc, returning IDOK`);
         return 1;
@@ -1404,6 +1406,7 @@ function createModelessDialog(
     /** stdcall bytes the CALLING thunk pops; CreateDialogParam*'s five args by default. */
     callerStackCleanup: number = 5 * 4,
 ): any {
+    if (hWndParent === DESKTOP_HWND) hWndParent = 0;
     const system = System.getInstance();
     const mem = system.process?.v86?.mem8 ?? system.process?.v86?.v86?.cpu?.mem8;
 

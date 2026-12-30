@@ -9,7 +9,33 @@ export const TKIND_UNION = 7;
 
 export const SYS_WIN32 = 2;
 
-export type TypeKind = typeof TKIND_COCLASS | typeof TKIND_INTERFACE | typeof TKIND_DISPATCH;
+export type TypeKind = number;
+
+export interface TypeDesc {
+    vt: number;
+    /** Pointee of VT_PTR / VT_SAFEARRAY. */
+    target?: TypeDesc;
+    /** HREFTYPE of VT_USERDEFINED. */
+    href?: number;
+}
+
+export interface ParamDescriptor {
+    name: string;
+    type: TypeDesc;
+    /** PARAMFLAG_* */
+    flags: number;
+}
+
+export interface FuncDescriptor {
+    memid: number;
+    name: string;
+    returnType: TypeDesc;
+    vtableOffset: number;
+    funcKind: number;
+    invokeKind: number;
+    optionalCount: number;
+    params: ParamDescriptor[];
+}
 
 export interface TypeInfoDescriptor {
     name: string;
@@ -17,6 +43,10 @@ export interface TypeInfoDescriptor {
     kind: TypeKind;
     docString?: string;
     helpContext?: number;
+    typeFlags?: number;
+    implCount?: number;
+    vtableBytes?: number;
+    funcs?: FuncDescriptor[];
 }
 
 export interface TypeLibDescriptor {
@@ -60,5 +90,5 @@ export const writeGuidToMem = (mem: Uint8Array, addr: number, guid: string): voi
 /** TYPELIBATTR — 32 bytes (aligned layout used by games) */
 export const TYPELIBATTR_SIZE = 32;
 
-/** Minimal TYPEATTR blob for coclass queries */
-export const TYPEATTR_SIZE = 96;
+/** TYPEATTR */
+export const TYPEATTR_SIZE = 76;
