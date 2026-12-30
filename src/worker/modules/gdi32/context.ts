@@ -170,6 +170,8 @@ export interface DcState {
     skipOverlayFlush?: boolean;
     /** BeginPaint DC: EndPaint owns its publish, so it is never auto-published mid-paint. */
     paintDc?: boolean;
+    /** CS_OWNDC private DC; holds the clip to put back when a paint bracket ends. */
+    ownDc?: { clipBeforePaint: DcClipRegion | null };
     /** Clip region; absent means unbounded (see dc-clip.ts). */
     clip?: DcClipState;
     /** SaveDC levels, innermost last (see saveDcState). */
@@ -187,7 +189,7 @@ export const DC_STATE_FIELDS = {
     fontSize: 'save', fontQuality: 'save', textEscapement: 'save', textAlign: 'save', appliedFont: 'derive',
     appliedFillStyle: 'derive', hBrush: 'save', hPen: 'save', hFont: 'save', hBitmap: 'save', cachedImageData: 'derive',
     cachedPixels32: 'derive', imageDataDirty: 'derive', dirty: 'save', dirtyRect: 'save', windowBlit: 'save', hwnd: 'save',
-    pristine: 'save', surfaceSeeded: 'save', skipOverlayFlush: 'save', paintDc: 'save', clip: 'save', saved: 'save',
+    pristine: 'save', surfaceSeeded: 'save', skipOverlayFlush: 'save', paintDc: 'save', ownDc: 'save', clip: 'save', saved: 'save',
 } as const satisfies Record<keyof DcState, FieldPolicy>;
 
 export const SAVED_DC_FIELDS = {
@@ -986,9 +988,42 @@ export class GDIContext {
     }
 
     releaseDC(hdc: number): boolean {
+        const state = this.hdcStates.get(hdc);
+        if (state?.ownDc) {
+            // ReleaseDC/EndPaint keep a CS_OWNDC window's DC; only the paint bracket ends.
+            if (state.paintDc) {
+                state.paintDc = false;
+                if (state.clip) state.clip.region = state.ownDc.clipBeforePaint;
+            }
+            return true;
+        }
         this.hdcStates.delete(hdc);
         dcTeardownHooks.forEach((fn) => fn(hdc));
         return this.contexts.delete(hdc);
+    }
+
+    /** Make a window DC the private DC of a CS_OWNDC window: it lives as long as the window. */
+    markOwnDC(hdc: number): void {
+        const state = this.hdcStates.get(hdc);
+        if (state) state.ownDc ??= { clipBeforePaint: null };
+    }
+
+    ownDCFor(hwnd: number): number {
+        for (const [hdc, state] of this.hdcStates) {
+            if (state.ownDc && state.hwnd === hwnd) return hdc;
+        }
+        return 0;
+    }
+
+    hasUnpublishedPixels(hdc: number): boolean {
+        return !!this.hdcStates.get(hdc)?.dirty;
+    }
+
+    destroyOwnDC(hwnd: number): void {
+        const hdc = this.ownDCFor(hwnd);
+        if (!hdc) return;
+        this.hdcStates.get(hdc)!.ownDc = undefined;
+        this.releaseDC(hdc);
     }
 
     /** Memory DC sized for HWND client-area painting (BeginPaint / GetDC). */
@@ -1121,6 +1156,7 @@ export class GDIContext {
         const state = this.hdcStates.get(hdc);
         if (!state) return;
         state.paintDc = true;
+        if (state.ownDc) state.ownDc.clipBeforePaint = state.clip?.region ?? null;
         const hwnd = state.hwnd;
         if (!hwnd) return;
         const quads = getWindowUpdateQuads(hwnd);

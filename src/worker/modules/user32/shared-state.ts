@@ -64,6 +64,8 @@ export interface WindowInfo {
      *  means "not yet", not "never" — the guest has had no WM_PAINT to answer — so USER's
      *  default chrome must not be published ahead of it. */
     paintCycleRan?: boolean;
+    /** The guest's own BeginPaint consumed the last update region; nothing is invalid since. */
+    paintValidated?: boolean;
     guestValidatedPaint?: boolean;
     /** A system control whose wndProc the guest replaced via SetWindowLong(GWL_WNDPROC)
      *  — i.e. it paints itself (MFC subclassing). We deliver WM_PAINT to it instead of
@@ -1120,7 +1122,7 @@ export const WINDOW_INFO_FIELDS = {
     userData: 'save', createParam: 'save', cbWndExtra: 'save', extraBytes: 'save', hMenu: 'save', controlId: 'save',
     isSystemControl: 'save', systemControlClass: 'save', externalPaintManaged: 'save', lastActivePopupHwnd: 'save',
     nativeClassName: 'save', fontHandle: 'save', touchWindowFlags: 'save', dialogDefaultId: 'save',
-    dialogBaseUnitX: 'save', dialogBaseUnitY: 'save', guestCustomPaint: 'save', paintCycleRan: 'save',
+    dialogBaseUnitX: 'save', dialogBaseUnitY: 'save', guestCustomPaint: 'save', paintCycleRan: 'save', paintValidated: 'save',
     wndProcSubclassed: 'save', createSyncVisibleDelivered: 'save', sizeMovePending: 'save', createSyncActivationDelivered: 'save',
     activationDelivered: 'save', dialogInitInProgress: 'transient', createInProgress: 'transient',
     pendingDestroy: 'save', overlayOnFlipScreen: 'save', lastOverlayFillBounds: 'host',

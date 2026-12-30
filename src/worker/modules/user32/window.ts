@@ -531,16 +531,33 @@ export function flushHeldWindowDCs(): void {
     }
 }
 
-/** Client-area memory DC; composited to overlay on EndPaint / ReleaseDC. */
-function createWindowClientDC(gdi: GDIContext, hWnd: number): number {
+const CS_OWNDC = 0x0020;
+
+function hasOwnDC(window: WindowInfo): boolean {
+    return (getWindowClassInfo(window)?.style & CS_OWNDC) !== 0;
+}
+
+/**
+ * Client-area memory DC; composited to overlay on EndPaint / ReleaseDC. A CS_OWNDC window
+ * answers every request with the same DC, attributes intact; GetWindowDC never does.
+ */
+function createWindowClientDC(gdi: GDIContext, hWnd: number, wholeWindow = false): number {
     const window = getWindowByHandle(hWnd);
     if (!window) {
         return gdi.createDC();
     }
     const { x, y } = getAbsoluteWindowPosition(window);
-    const hdc = gdi.createSizedMemoryDC(window.width, window.height);
+    const privateDC = !wholeWindow && hasOwnDC(window);
+    const existing = privateDC ? gdi.ownDCFor(hWnd) : 0;
+    if (existing) {
+        gdi.retargetWindowDC(existing, x, y, window.width, window.height);
+        // Reseeding would overwrite drawing that has not reached the screen yet.
+        if (gdi.hasUnpublishedPixels(existing)) return existing;
+    }
+    const hdc = existing || gdi.createSizedMemoryDC(window.width, window.height);
     if (hdc) {
         gdi.setDCWindow(hdc, hWnd);
+        if (privateDC) gdi.markOwnDC(hdc);
         if (!shouldSuppressWindowOverlay(hWnd, window)) {
             gdi.attachWindowBlit(hdc, x, y, window.width, window.height);
             // Prefer retained client backing over the flat overlay. The overlay already
@@ -665,12 +682,15 @@ function windowClientRect(window: WindowInfo): ClientRect {
     return { left: 0, top: 0, right: window.width, bottom: window.height };
 }
 
-/** WNDCLASS.hbrBackground, still in its raw (possibly COLOR_* + 1) form. */
-function getClassBackgroundBrush(window: WindowInfo): number {
-    const classInfo = window.classId !== undefined
+function getWindowClassInfo(window: WindowInfo) {
+    return window.classId !== undefined
         ? getWindowClass(window.classId)
         : (window.nativeClassName ? getWindowClassByName(window.nativeClassName) : undefined);
-    return (classInfo?.hbrBackground ?? 0) >>> 0;
+}
+
+/** WNDCLASS.hbrBackground, still in its raw (possibly COLOR_* + 1) form. */
+function getClassBackgroundBrush(window: WindowInfo): number {
+    return (getWindowClassInfo(window)?.hbrBackground ?? 0) >>> 0;
 }
 
 /**
@@ -792,6 +812,11 @@ export function runDefaultWindowPaint(
     if (!window || window.isSystemControl) return null;
     // Win32 does not re-enter WM_PAINT while WM_CREATE / WM_INITDIALOG is running.
     if (isWindowInitInProgress(hWnd)) return null;
+    // A guest that paints and then forwards WM_PAINT here (MFC's Default()) finds an empty
+    // update region, where Win32 draws nothing; repainting would erase what it just drew.
+    if (window.paintValidated && getWindowUpdateBounds(hWnd) === null) {
+        return { value: 0, stackCleanup };
+    }
 
     const system = System.getInstance();
     const callbackManager = system.process?.dispatcher?.callbackManager;
@@ -1711,6 +1736,7 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
             }
         }
         windows.delete(hWnd);
+        System.getInstance().gdiContext.destroyOwnDC(hWnd);
         removeWindowPlacement(hWnd);
         removeWindowUpdate(hWnd);
         System.getInstance().windowManager.destroyWindow(hWnd);
@@ -2546,7 +2572,7 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
     exports['GetWindowDC'] = (ctx, mem, args) => {
         const hWnd = args[0];
         const gdi = System.getInstance().gdiContext;
-        const hdc = createWindowClientDC(gdi, hWnd);
+        const hdc = createWindowClientDC(gdi, hWnd, true);
         Logger.log(LogCategory.USER32, `GetWindowDC(0x${hWnd.toString(16)}) -> 0x${hdc.toString(16)}`);
         return hdc;
     };
@@ -2597,8 +2623,10 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
             : null;
         const fErase = consumeNeedsErase(hWnd) || (pending === null && !pendingEraseRects.has(hWnd));
         clearWindowUpdate(hWnd);
+        if (window && pending) window.paintValidated = true;
 
-        if (updateBounds && hdc) {
+        // A private DC outlives the paint, so it takes only markPaintDC's removable clip.
+        if (updateBounds && hdc && !(window && hasOwnDC(window))) {
             const paintCtx = gdi.getDC(hdc);
             if (paintCtx) {
                 paintCtx.save();
