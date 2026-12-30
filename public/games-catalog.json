@@ -556,6 +556,17 @@
     "enabled": true
   },
   {
+    "id": "age-of-empires-2-trial",
+    "name": "Age of Empires II",
+    "subtitle": "Trial",
+    "wgbUrl": "/apps/external-wgb/age-of-empires-2-trial.wgb",
+    "coverUrl": "/covers/age-of-empires-2-box.jpg",
+    "description": "Gather, build and battle from the Dark Age onward, with LAN multiplayer over the virtual LAN. Microsoft's free trial version.",
+    "year": "1999",
+    "genre": "RTS",
+    "enabled": true
+  },
+  {
     "id": "civilization3-complete",
     "name": "Sid Meier's Civilization III",
     "subtitle": "Complete",

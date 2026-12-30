@@ -22,8 +22,8 @@ const TA_CENTER = 0x06;
 const TA_BOTTOM = 0x08;
 const TA_BASELINE = 0x18;
 
-function wantsAliasedText(state: { fontQuality: number }, gdi: GDIContext): boolean {
-    return state.fontQuality === NONANTIALIASED_QUALITY ||
+function wantsAliasedText(state: { fontQuality: number; indexed?: boolean }, gdi: GDIContext): boolean {
+    return !!state.indexed || state.fontQuality === NONANTIALIASED_QUALITY ||
         state.fontQuality < ANTIALIASED_QUALITY && gdi.fontSmoothingEnabled === false;
 }
 

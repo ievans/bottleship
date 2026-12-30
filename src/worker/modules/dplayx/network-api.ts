@@ -1218,11 +1218,28 @@ export class DirectPlayNetworkApi {
         exports["IDirectPlay4_GetMessageQueue"] = bind("IDirectPlay4", "GetMessageQueue");
         exports["IDirectPlay4_CancelMessage"] = bind("IDirectPlay4", "CancelMessage");
         exports["IDirectPlay4_CancelPriority"] = bind("IDirectPlay4", "CancelPriority");
+        // Titles keep the GUID pointer past the callback and pass it to DirectPlayCreate later,
+        // so each provider's GUID and name live as long as the process.
+        const providerBlocks = new Map<string, number>();
+        const providerBlock = (guid: string, providerName: string, wide: boolean): number => {
+            const key = `${guid}${wide}`;
+            let address = providerBlocks.get(key);
+            if (!address) {
+                const name = encodeText(providerName + "\0", wide);
+                address = this.process.memory.alloc(16 + name.length);
+                if (!address) return 0;
+                Mem.writeBytes(address, unhex(guid)); Mem.writeBytes(address + 16, name);
+                providerBlocks.set(key, address);
+            }
+            return address;
+        };
         const enumerateProviders = (wide: boolean): ThunkImplementation => (ctx, _mem, args) => {
             const a = args.slice(0, 2);
-            return this.enumerate(ctx, a[0], 8, PROVIDERS.map(provider => ({
-                pack: () => { const name = encodeText(provider.name + "\0", wide), bytes = new Uint8Array(16 + name.length); bytes.set(unhex(provider.guid)); bytes.set(name, 16); return bytes; },
-                args: base => [base, base + 16, 6, 0, a[1]],
+            const blocks = PROVIDERS.map(provider => providerBlock(provider.guid, provider.name, wide));
+            if (blocks.includes(0)) return 0x8007000e;
+            return this.enumerate(ctx, a[0], 8, blocks.map(block => ({
+                pack: () => new Uint8Array(0),
+                args: () => [block, block + 16, 6, 0, a[1]],
             })));
         };
         exports["directplayenumeratea"] = enumerateProviders(false);
@@ -1235,13 +1252,15 @@ export class DirectPlayNetworkApi {
             Mem.writeUint32(a[1], 0);
             if (a[2]) return 0x80040110;
             if (a[0] && !this.valid(a[0], 16)) return DP.INVALIDPARAMS;
-            if (a[0] && !PROVIDERS.some(p => p.guid === hex(Mem.readBytes(a[0], 16)!))) return DP.UNAVAILABLE;
+            // A NULL or GUID_NULL provider yields an object for InitializeConnection to bind later.
+            const provider = a[0] ? hex(Mem.readBytes(a[0], 16)!) : "", bound = !/^0*$/.test(provider);
+            if (bound && !PROVIDERS.some(p => p.guid === provider)) return DP.UNAVAILABLE;
             const obj = ComObjectFactory.create(IID1, this.tables().IDirectPlay.address);
             if (!obj) return DP.UNAVAILABLE;
             const addr = allocateComObject(this.process.memory, this.process.getCurrentMemory(), this.tables().IDirectPlay.address);
             resource.mapAddressToHandle(addr, obj.handle);
             const state = this.state(addr)!; state.interfaces.set("IDirectPlay", addr);
-            if (a[0]) { const hr = state.session.initialize(); if (hr) { obj.release(); return hr; } }
+            if (bound) { const hr = state.session.initialize(); if (hr) { obj.release(); return hr; } }
             Mem.writeUint32(a[1], addr); return DP.OK;
         };
         exports["directplaycreate"] = create; exports["ord_1"] = create;

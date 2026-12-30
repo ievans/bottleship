@@ -63,7 +63,7 @@ import { isValidAddress, isSafeSurfaceAddress, overlapsThunkCode } from "../../c
 import { ComObjectFactory } from "../../core/com/base-com-object";
 import { allocateComObject, checkComGuard } from "../../core/com/com-memory";
 
-import { convertRGBAToSurface, uploadToGPUTexture, convertSurfaceToRGBA } from "./gpu-texture-utils";
+import { convertRGBAToSurface, uploadToGPUTexture, convertSurfaceToRGBA, resolvePalette } from "./gpu-texture-utils";
 import { unionSurfaceDirtyRegion, setAuthorityCpu, setAuthorityGpu, markCpuSyncedFromGpu, invalidateCpuSyncedVersion, syncActiveGdiContext, surfaceSyncManager, logSurfaceState, demoteSurfaceToCpu } from "./surface-sync";
 import { noteReadLockCandidate } from "./surface-readback-prefetch";
 import { lockCostProfiler, LP, LC, type LockClass } from "./lock-cost-profiler";
@@ -2311,12 +2311,14 @@ export const createSurfaceExports = (context: DDrawContext): Record<string, Thun
                 state.surfacePtr <= 0 || !Number.isSafeInteger(size) ||
                 state.surfacePtr + size > currentMem.length ||
                 !isValidAddress(currentMem, state.surfacePtr, size, "r")) return E_FAIL;
-            const rgba = convertSurfaceToRGBA(currentMem, state.surfacePtr, state.width, state.height, pitch, state.format);
+            const palette = state.format.bpp === 8 ? resolvePalette(state) : undefined;
+            const rgba = convertSurfaceToRGBA(currentMem, state.surfacePtr, state.width, state.height, pitch, state.format, undefined, undefined, palette);
             const hdc = gdiContext.createSurfaceDC(state.width, state.height);
             if (!hdc) return E_FAIL;
             let published = false;
             try {
                 if (!gdiContext.seedSurfaceDC(hdc, rgba, state.width, state.height)) return E_FAIL;
+                if (palette) gdiContext.markIndexedDC(hdc);
                 gdiContext.linkDCToSurface(hdc, thisPtr);
                 new DataView(currentMem.buffer, currentMem.byteOffset, currentMem.byteLength).setUint32(lphDC, hdc, true);
                 published = true;
@@ -2503,7 +2505,8 @@ export const createSurfaceExports = (context: DDrawContext): Record<string, Thun
                                 const pitch = state.pitch || (width * Math.max(1, state.format.bpp / 8));
 
                                 profiler.start('ReleaseDC:convertRGBA');
-                                convertRGBAToSurface(fallbackImageData.data, mem, state.surfacePtr, width, height, pitch, state.format, { clearAlphaBit: true });
+                                const palette = state.format.bpp === 8 ? resolvePalette(state) : undefined;
+                                convertRGBAToSurface(fallbackImageData.data, mem, state.surfacePtr, width, height, pitch, state.format, { clearAlphaBit: true, palette });
                                 profiler.end('ReleaseDC:convertRGBA');
                                 profiler.increment('ReleaseDC:convertRGBA', 'pixels', width * height);
 
@@ -2512,7 +2515,7 @@ export const createSurfaceExports = (context: DDrawContext): Record<string, Thun
 
                                 // Cache the bytes actually written, including packed-format quantization.
                                 if (isRenderSurface(state)) {
-                                    state.rgbaScratch = convertSurfaceToRGBA(mem, state.surfacePtr, width, height, pitch, state.format);
+                                    state.rgbaScratch = convertSurfaceToRGBA(mem, state.surfacePtr, width, height, pitch, state.format, undefined, undefined, palette);
                                     state.rgbaScratchVersion = state.version;
                                 }
 

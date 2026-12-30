@@ -142,7 +142,7 @@ export function registerGdi32Participants(): void {
         restore: (d: Record<string, SaveValue>) => restoreUserImage(d),
     });
     savestateParticipants.add({
-        id: 'gdi32', version: 2, order: 45, covers: ['gdi32'], schema: GDI32_SCHEMA as unknown as SaveValue,
+        id: 'gdi32', version: 3, order: 45, covers: ['gdi32'], schema: GDI32_SCHEMA as unknown as SaveValue,
         capture: () => {
             try {
                 return captureGdi32State() as unknown as SaveValue;

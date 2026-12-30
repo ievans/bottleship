@@ -77,6 +77,12 @@ afterEach(() => {
     api.reset(); for (const obj of objects) resource.unregisterComObject(obj.handle);
     system.process = originalProcess; system.scheduler.setEvent = originalSetEvent;
 });
+test("DirectPlayCreate with GUID_NULL returns an object that InitializeConnection can still bind", () => {
+    bytes(0x2100, "0".repeat(32));
+    expect(exports["directplaycreate"]({ esp: 0x9000 } as X86Context, mem, [0x2100, 0x2400, 0])).toBe(DP.OK);
+    primary = read(0x2400);
+    initialize();
+});
 test("native ANSI interface shapes and synchronous error contracts", () => {
     expect(IDirectPlay.methods.length).toBe(25); expect(IDirectPlay2A.methods.length).toBe(32);
     expect(IDirectPlay3A.methods.length).toBe(45); expect(IDirectPlay4A.methods.length).toBe(53);
