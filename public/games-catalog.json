@@ -592,6 +592,17 @@
     "enabled": true
   },
   {
+    "id": "oregon-trail-5",
+    "name": "The Oregon Trail",
+    "subtitle": "5th Edition",
+    "wgbUrl": "/apps/external-wgb/oregon-trail-5.wgb",
+    "coverUrl": "/covers/oregon-trail-5-box.jpg",
+    "description": "Lead a wagon party west, trading, crossing rivers and keeping everyone alive on the way.",
+    "year": "2001",
+    "genre": "Educational",
+    "enabled": true
+  },
+  {
     "id": "simcity-3000-unlimited",
     "name": "SimCity 3000",
     "subtitle": "Unlimited",
