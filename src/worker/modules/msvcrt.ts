@@ -549,6 +549,17 @@ export class Msvcrt implements IModule {
         exports["__p___argc"] = () => this.argcAddr;
         exports["__p___argv"] = () => this.argvPtrVarAddr;
         exports["__p__environ"] = () => this.environVarAddr;
+        // Each __p_* accessor answers with the address of the same variable the data export names.
+        exports["__p__acmdln"] = () => this.acmdlnVarAddr;
+        exports["__p__mbctype"] = () => this.mbctypeAddr;
+        exports["__p__osver"] = () => this.osVerVarsAddr;
+        exports["__p__winmajor"] = () => this.osVerVarsAddr + 4;
+        exports["__p__winminor"] = () => this.osVerVarsAddr + 8;
+        exports["__p__winver"] = () => this.osVerVarsAddr + 12;
+        exports["__p__daylight"] = () => this.timezoneState!.daylight;
+        exports["__p__timezone"] = () => this.timezoneState!.timezone;
+        exports["__p__dstbias"] = () => this.timezoneState!.dstbias;
+        exports["__p__tzname"] = () => this.timezoneState!.tzname;
         exports["_mbctype"] = () => this.mbctypeAddr;
         exports["__p__fmode"] = () => this.fmodeAddr;
         exports["__p__commode"] = () => this.commodeAddr;

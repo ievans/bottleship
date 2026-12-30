@@ -7,7 +7,7 @@
  */
 
 import { System } from '../../core/system';
-import { windows, isEffectivelyVisible, buttonCheckStates, listControlStates, controlImageHandles, getOrCreateTrackbarState, getChildrenInPaintOrder, getAbsoluteWindowPosition, getAncestorClipRect, getHigherZSiblingRects, getChildWindowExclusions } from './shared-state';
+import { windows, isEffectivelyVisible, buttonCheckStates, listControlStates, controlImageHandles, getOrCreateTrackbarState, getChildrenInPaintOrder, getAbsoluteWindowPosition, getAncestorClipRect, getHigherZSiblingRects, getChildWindowExclusions, isMultiSelectList } from './shared-state';
 import type { GDIContext } from '../gdi32/context';
 import { subtractRects } from '../gdi32/context';
 import type { WindowInfo } from './shared-state';
@@ -187,6 +187,8 @@ function getWindowFont(win: WindowInfo): string {
  */
 export function paintsOsControlChrome(parent: WindowInfo, child: WindowInfo): boolean {
     if (!child.visible || !child.isSystemControl) return false;
+    // A subclass that has drawn itself owns these pixels; only its own WM_PAINT repaints them.
+    if (child.guestCustomPaint && child.wndProcSubclassed) return false;
     if (child.guestCustomPaint && !isButtonSystemControl(child) && parent.guestCustomPaint
         && !controlImageHandles.has(child.handle)) return false;
     if (isButtonSystemControl(child)
@@ -1561,7 +1563,7 @@ function paintComboBox(
     for (let i = 0; i < visible; i++) {
         const idx = state.topIndex + i;
         const iy = listY + LIST_INSET + i * LIST_ITEM_H;
-        if (!disabled && idx === state.selectedIndex) {
+        if (!disabled && (isMultiSelectList(child) ? state.items[idx].selected : idx === state.selectedIndex)) {
             ctx.fillStyle = COLOR_HIGHLIGHT;
             ctx.fillRect(x + LIST_INSET, iy, Math.max(1, itemW), LIST_ITEM_H);
             ctx.fillStyle = COLOR_HIGHLIGHTTEXT;
@@ -1695,7 +1697,7 @@ function paintListBox(
     for (let i = 0; i < visible; i++) {
         const idx = state.topIndex + i;
         const iy = y + inset + i * LIST_ITEM_H;
-        if (!disabled && idx === state.selectedIndex) {
+        if (!disabled && (isMultiSelectList(child) ? state.items[idx].selected : idx === state.selectedIndex)) {
             ctx.fillStyle = COLOR_HIGHLIGHT;
             ctx.fillRect(x + inset, iy, Math.max(1, itemW), LIST_ITEM_H);
             ctx.fillStyle = COLOR_BTNHILIGHT;

@@ -55,6 +55,36 @@ export function peOverlay(bytes: Uint8Array): number | null {
     return end;
 }
 
+/** End of the loaded image of a 16-bit NE executable (segments, their relocations, resources). */
+export function neOverlay(bytes: Uint8Array): number | null {
+    if (bytes.length < 64 || bytes[0] !== 0x4d || bytes[1] !== 0x5a) return null;
+    const r = new BinaryReader(bytes, 'NE');
+    const ne = r.view.getUint32(60, true);
+    if (ne + 64 > bytes.length || r.view.getUint16(ne, true) !== 0x454e) return null;
+    const u16 = (at: number) => { r.check(at, 2); return r.view.getUint16(at, true); };
+    const count = u16(ne + 0x1c), table = ne + u16(ne + 0x22), shift = u16(ne + 0x32) || 9;
+    let end = ne + 64;
+    for (let i = 0; i < count; i++) {
+        const entry = table + i * 8;
+        const offset = u16(entry) * 2 ** shift;
+        if (!offset) continue;
+        let segmentEnd = offset + (u16(entry + 2) || 0x10000);
+        if (u16(entry + 4) & 0x100) segmentEnd += 2 + u16(segmentEnd) * 8;
+        end = Math.max(end, segmentEnd);
+    }
+    const resources = ne + u16(ne + 0x24), residentNames = ne + u16(ne + 0x26);
+    if (resources !== residentNames) {
+        const unit = 2 ** u16(resources);
+        for (let type = resources + 2; u16(type);) {
+            const entries = u16(type + 2);
+            type += 8;
+            for (let i = 0; i < entries; i++, type += 12) end = Math.max(end, (u16(type) + u16(type + 2)) * unit);
+        }
+    }
+    r.check(0, end);
+    return end;
+}
+
 /**
  * File extent of an Authenticode signature (the security data directory, whose address is a
  * FILE offset, not an RVA), or null when the image carries none. Signing appends it after

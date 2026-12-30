@@ -183,6 +183,19 @@ test('Wise script file extents bind names, and a damaged record cannot silently 
     expect(() => extractWise(wise(text('data'), true))).toThrow('file records');
 });
 
+test('Wise reads a 16-bit NE setup stub, whose payload starts after its last segment', () => {
+    const pe = wise(), payload = pe.subarray(128);
+    const stub = new Uint8Array(1024); const view = new DataView(stub.buffer);
+    stub.set(text('MZ')); view.setUint32(60, 64, true); view.setUint16(64, 0x454e, true);
+    view.setUint16(64 + 0x1c, 1, true);   // one segment
+    view.setUint16(64 + 0x22, 64, true);  // its table, at 128
+    view.setUint16(64 + 0x32, 9, true);   // 512-byte sectors
+    view.setUint16(128, 1, true); view.setUint16(130, 512, true);
+    stub.set(text('WiseMain'), 512);
+    const files = extractWise(new Uint8Array([...stub, ...payload]));
+    expect(files.get('game.bin')).toEqual(text('Wise payload'));
+});
+
 test('browser import detects original installers before trying the embedded ZIP route', async () => {
     const viseBytes = vise(), peVise = new Uint8Array([...text('MZ'), ...zeros(126), ...viseBytes]);
     set32(peVise, peVise.length - 4, 128);

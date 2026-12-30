@@ -1,4 +1,4 @@
-import { BinaryReader, crc32, payloadPath, peOverlay } from '../installer/binary';
+import { BinaryReader, crc32, neOverlay, payloadPath, peOverlay } from '../installer/binary';
 import { inflateRawSync } from '../zip/inflate';
 
 export interface WiseEntry { name: string; dataOffset: number; packedSize: number; unpackedSize: number; crc32: number; service: boolean; data: Uint8Array; }
@@ -32,7 +32,7 @@ function inflateMember(bytes: Uint8Array, offset: number, expected = 0) {
 /** Each Wise stream is authenticated by its trailing CRC; script file records bind names to extents. */
 export function parseWise(bytes: Uint8Array, onMember?: (e: WiseEntry) => void): WiseArchive {
     if (!isWise(bytes)) throw new Error('Not a Wise installer');
-    const overlay = peOverlay(bytes);
+    const overlay = peOverlay(bytes) ?? neOverlay(bytes);
     if (overlay === null) throw new Error('Wise: unsupported executable stub');
     let first = -1;
     for (let p = overlay; p < Math.min(bytes.length, overlay + 4096); p++) {
