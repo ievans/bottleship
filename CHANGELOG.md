@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.1](https://github.com/ievans/bottleship/compare/v0.15.0...v0.15.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **user32:** draw title bars on owned popups and keep repaints under higher windows ([#228](https://github.com/ievans/bottleship/issues/228)) ([e3eff3a](https://github.com/ievans/bottleship/commit/e3eff3a3c7346037b04c00206ae6b9262881eda9))
+* WM_CLOSE destroys a built-in control, removing Combat Flight Simulator's black box ([#227](https://github.com/ievans/bottleship/issues/227)) ([c3909f7](https://github.com/ievans/bottleship/commit/c3909f7d6066ba76c77228f9083308566ef24611))
+
 ## [0.15.0](https://github.com/ievans/bottleship/compare/v0.14.0...v0.15.0) (2026-12-30)
 
 
