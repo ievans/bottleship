@@ -70,7 +70,7 @@ import {
 import { ddrawOwnsScreen } from '../ddraw/gdi-visibility';
 import { paintTraceEnabled, logBeginEndPaint } from './paint-trace';
 import { repaintChildControls, applyComboBoxClosedHeight } from './controls';
-import { restampOwnedPopups } from './paint-hooks';
+import { restampWindowsAbove } from './paint-hooks';
 import {
     tryEndPaintOwnerDrawChain,
     tryRepaintOwnerDrawButton,
@@ -886,7 +886,7 @@ export function runDefaultWindowPaint(
                         // the flush that already re-stamped the popups above this window.
                         // The overlay is flat, so those tiles sit on top of a modal they
                         // must never touch — restamp again, inside the publish hold.
-                        restampOwnedPopups(hWnd);
+                        restampWindowsAbove(hWnd);
                         releaseHold();
                     },
                 }, stackCleanup, frameId, directReturn);
