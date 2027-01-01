@@ -191,3 +191,39 @@ describe("the stock paint of a subclassed control is not lost", () => {
         expect(hasPendingUpdate(CHECK)).toBe(true);
     });
 });
+
+describe("the BUTTON class proc behind DefWindowProc", () => {
+    // A system control's class proc is the DefWindowProc thunk, so a toolkit that subclasses
+    // an owner-draw button (Java AWT) forwards WM_PAINT there.
+    test("a forwarded WM_PAINT asks the parent to draw an owner-draw button", () => {
+        setup(true);
+        const button = windows.get(CHECK)!;
+        button.style = WS_CHILD | WS_VISIBLE | 0x000b; // BS_OWNERDRAW
+        const system = System.getInstance() as any;
+        system.windowManager.getActiveHwnd = () => 0;
+        system.windowManager.getClass = () => undefined;
+        system.windowManager.registerClass = () => 0;
+        system.gdiContext = new Proxy({} as Record<string, unknown>, {
+            get: (_t, key) => (key === "then" ? undefined : () => 1),
+        });
+        const sent: number[][] = [];
+        const savedProcess = system.process;
+        system.process = {
+            memory: { alloc: () => 0x1000, free: () => {} },
+            addressSpace: { validateRange: () => true },
+            dispatcher: { callbackManager: {
+                getStubPoolRange: () => ({ base: 0x10000000, end: 0x10000100 }),
+                saveSuspendedThunkContext: () => 1,
+                invokeCallback: (_fn: number, args: number[]) => { sent.push(args); return { callbackId: 7 }; },
+            } },
+        };
+        try {
+            const mem = new Uint8Array(0x2000);
+            (createWindowExports()["DefWindowProcA"] as (c: unknown, m: Uint8Array, a: number[]) => unknown)(
+                { esp: 0x1800 }, mem, [CHECK, WM_PAINT, 0, 0]);
+        } finally {
+            system.process = savedProcess;
+        }
+        expect(sent.map(([hwnd, msg]) => [hwnd, msg])).toEqual([[DIALOG, 0x002b]]);
+    });
+});

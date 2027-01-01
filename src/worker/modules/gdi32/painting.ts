@@ -1326,8 +1326,15 @@ export function createPaintingExports(): Record<string, ThunkImplementation> {
         view.setUint16(lpbmi + 12, 1, true);
         // biBitCount - honor the requested depth (24 or 32)
         view.setUint16(lpbmi + 14, outBpp, true);
-        // biCompression (BI_RGB = 0)
-        view.setUint32(lpbmi + 16, 0, true);
+        // biCompression. A 32bpp BI_BITFIELDS request also asks for the three channel masks
+        // after the header; callers derive channel shifts from them, and loop forever on 0.
+        const wantsBitfields = requestedBiBitCount === 32 && view.getUint32(lpbmi + 16, true) === 3;
+        view.setUint32(lpbmi + 16, wantsBitfields ? 3 : 0, true);
+        if (wantsBitfields) {
+            view.setUint32(lpbmi + 40, 0x00ff0000, true);
+            view.setUint32(lpbmi + 44, 0x0000ff00, true);
+            view.setUint32(lpbmi + 48, 0x000000ff, true);
+        }
         // biSizeImage (stride * height)
         const imageSize = outStride * height;
         view.setUint32(lpbmi + 20, imageSize, true);
