@@ -1313,7 +1313,7 @@ function runModalDialog(
             dialogInfo.dialogInitInProgress = true;
             try {
                 callbackManager.invokeCallback(
-                    lpDialogFunc,
+                    initDialogTarget(dialogHwnd, lpDialogFunc),
                     [dialogHwnd, WM_INITDIALOG, initFocusHwnd, dwInitParam],
                     0,
                     initCompleteThunk,
@@ -1379,7 +1379,7 @@ function runModalDialog(
         cbtPhase = cbtHooks.length; // = 0; trigger WM_INITDIALOG on first completeThunk call
         dialogInfo.dialogInitInProgress = true;
         first = callbackManager.invokeCallback(
-            lpDialogFunc,
+            initDialogTarget(dialogHwnd, lpDialogFunc),
             [dialogHwnd, WM_INITDIALOG, initFocusHwnd, dwInitParam],
             0,
             initCompleteThunk,
@@ -1585,7 +1585,7 @@ function createModelessDialog(
                 windowInfo.dialogInitInProgress = hWndParent ? true : 'modeless';
                 try {
                     callbackManager.invokeCallback(
-                        lpDialogFunc,
+                        initDialogTarget(hwnd, lpDialogFunc),
                         [hwnd, WM_INITDIALOG, initFocusHwnd, dwInitParam],
                         0,
                         completeThunk,
@@ -1664,7 +1664,7 @@ function createModelessDialog(
         phase = totalCbtHooks;
         windowInfo.dialogInitInProgress = hWndParent ? true : 'modeless';
         const first = callbackManager.invokeCallback(
-            lpDialogFunc,
+            initDialogTarget(hwnd, lpDialogFunc),
             [hwnd, WM_INITDIALOG, initFocusHwnd, dwInitParam],
             0,
             completeThunk,
@@ -2314,6 +2314,12 @@ export function runModalDialogFromTemplate(
         ctx, mem, hInstance, hWndParent, lpDialogFunc, dwInitParam,
         label, lpTemplate, callerStackCleanup,
     );
+}
+
+/** WM_INITDIALOG is sent to the window procedure, which a CBT hook may have subclassed (MFC does). */
+function initDialogTarget(hwnd: number, lpDialogFunc: number): number {
+    const wndProc = windows.get(hwnd)?.wndProc;
+    return wndProc && !isSentinelWndProc(wndProc) ? wndProc : lpDialogFunc;
 }
 
 export function isSentinelWndProc(wndProc: number): boolean {

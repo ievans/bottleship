@@ -705,5 +705,17 @@
     "genre": "Flight sim",
     "ownCopy": true,
     "enabled": true
+  },
+  {
+    "id": "mavis-beacon",
+    "name": "Mavis Beacon Teaches Typing 10",
+    "subtitle": "Your own copy",
+    "wgbUrl": "/apps/mavis-beacon.wgb",
+    "coverUrl": "/covers/mavis-beacon-10-box.jpg",
+    "description": "Learn to type with Mavis Beacon's lessons, typing tests and practice games.",
+    "year": "1999",
+    "genre": "Educational",
+    "ownCopy": true,
+    "enabled": true
   }
 ]

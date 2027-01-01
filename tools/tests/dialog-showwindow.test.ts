@@ -9,6 +9,7 @@ import { resetDialogPumps } from '../../src/worker/modules/user32/modal-dialog-s
 import { clearWindowUpdate } from '../../src/worker/modules/user32/paint-region';
 import { WindowManager } from '../../src/worker/runtime/windowing/window-manager';
 import { showDialogWindow } from '../../src/worker/modules/user32/window-visibility';
+import { installHook, uninstallHook, WH_CBT } from '../../src/worker/modules/user32/hooks';
 
 const WM_INITDIALOG = 0x0110;
 const WM_SHOWWINDOW = 0x0018;
@@ -314,4 +315,21 @@ test('showing an already-visible window posts no second WM_SHOWWINDOW', () => {
 
     expect(showDialogWindow(hwnd)).toBe(false);
     expect(showMessages()).toHaveLength(1);
+});
+
+test('WM_INITDIALOG goes to the window procedure a CBT hook installed', () => {
+    const HOOK = 0x00402000, SUBCLASS = 0x00403000;
+    const handle = installHook(WH_CBT, HOOK, 0, 1);
+    try {
+        writeTemplate(mem, WS_POPUP);
+        createDialogExports()['CreateDialogIndirectParamA']({} as never, mem, [0x400000, TEMPLATE_AT, 0, DLGPROC, 0] as never);
+        const cbt = invoked.find((c) => c.proc === HOOK)!;
+        const hwnd = cbt.args[1];
+        created.push(hwnd);
+        windows.get(hwnd)!.wndProc = SUBCLASS;
+        cbt.complete(0);
+        expect(invoked.find((c) => c.args[1] === WM_INITDIALOG)?.proc).toBe(SUBCLASS);
+    } finally {
+        uninstallHook(handle);
+    }
 });

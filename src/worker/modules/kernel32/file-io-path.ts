@@ -113,6 +113,11 @@ const writeSearchPathResultA = (
     return required - 1;
 };
 
+export function ensureSystemDirectories(vfs: Pick<VirtualFileSystem, 'ensureDirTreeSync'>): void {
+    // Present on every Windows install; programs create files in them without creating them first.
+    for (const dir of ['C:\\WINDOWS\\SYSTEM', 'C:\\WINDOWS\\SYSTEM32']) vfs.ensureDirTreeSync(dir);
+}
+
 /**
  * The directory GetTempPath reports exists on every Windows install, and programs create
  * files and folders in it without creating it first. Make the TMP and TEMP directories.
