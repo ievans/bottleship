@@ -737,5 +737,17 @@
     "genre": "Educational",
     "ownCopy": true,
     "enabled": true
+  },
+  {
+    "id": "riding-star",
+    "name": "Riding Star",
+    "subtitle": "Your own copy",
+    "wgbUrl": "/apps/riding-star.wgb",
+    "coverUrl": "/covers/riding-star-title.jpg",
+    "description": "Look after your horse and compete in dressage, cross-country and show jumping.",
+    "year": "1998",
+    "genre": "Sports",
+    "ownCopy": true,
+    "enabled": true
   }
 ]

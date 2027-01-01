@@ -71,3 +71,4 @@ is still listed, under its file name and without a description. Names are case-s
 | Star Wars: Battlefront (Your own copy) | `star-wars-battlefront.wgb` |
 | Microsoft Combat Flight Simulator (Your own copy) | `combat-flight-simulator.wgb` |
 | Mavis Beacon Teaches Typing 10 (Your own copy) | `mavis-beacon.wgb` |
+| Riding Star (Your own copy) | `riding-star.wgb` |

@@ -50,15 +50,15 @@
       "bytes": 35671
     },
     "public/wwt-provider/wwt_abi11.wasm": {
-      "sha256": "d4c50b83c96b94c0b546808ece774bac22a45d15418ba52a7dcecdbd8236b16f",
+      "sha256": "621e50a7deb06918b14c3983c9dc9c98fa64aa37396ec2adba4dd0e4699e6b06",
       "bytes": 2958943
     },
     "public/wwt-provider/wwt_abi11_threads.wasm": {
-      "sha256": "0d239853fc57845b948f7971b5cb16b5acc140caab005f09bde35e363fb05a5a",
+      "sha256": "31065ddb03f67c9f8068c639eb546a899b8236a54385f2c645a2efd29b9ba962",
       "bytes": 3273748
     },
     "public/wwt-provider/wwt_wasm.wasm": {
-      "sha256": "8ebbff9ee97c1ef7f4a97c75953d2482080c53dc77c4f108958d44ce86f4c605",
+      "sha256": "3e6d9b513b549142ea2c21c0ef8e75c40ba79108e088dddd374cf8a1e7af8749",
       "bytes": 2354807
     },
     "tools/build-unpack-buffered/pkg-node/unpack_buffered.d.ts": {
