@@ -26,7 +26,7 @@ import { videoEngine } from "../../video/video-engine";
 import { CTRL_PLAY_CURSOR, CTRL_BUFFER_BYTES, CTRL_BLOCK_ALIGN, CTRL_SAMPLE_RATE, CTRL_STATE, STATE_PLAYING } from "../../audio/audio-ring-buffer";
 import { DirectDrawSurfaceObject, DirectDrawSurfaceState, isRenderSurface, type BitmapTextureSurface } from "./ddraw/com-objects";
 import { setAuthorityCpu, surfaceHasActiveWriteLease, unionSurfaceDirtyRegion } from "./ddraw/surface-sync";
-import { BB, BINKBUFFER_ALLOC_BYTES, binkSurfaceForPixelFormat, blitBinkRects, type BinkRect } from "./bink-buffer";
+import { BB, BINKBUFFER_ALLOC_BYTES, binkSurfaceForDDPixelFormat, binkSurfaceForPixelFormat, blitBinkRects, type BinkRect } from "./bink-buffer";
 import { markD3D8SurfaceWritten, resolveD3D8TextureSurface } from "./d3d8/shared-state";
 import { resolveD3D9LockedTextureTarget, d3d9TextureUploadSeq } from "./d3d9/shared-state";
 import { readAnsiFromGuest } from "./codepage-utils";
@@ -191,9 +191,7 @@ function binkSurfaceBpp(surf: BinkSurface): number {
 /**
  * Destination format the game declared, or -1 when it declared nothing usable.
  *
- * BINKSURFACE8P is 0, which is indistinguishable from "passed no flags at all" — and
- * our BinkDDSurfaceType hands back 0 precisely because we cannot know the caller's SDK
- * constants — so 0 stays with the pitch/surface heuristic rather than forcing 8bpp
+ * BINKSURFACE8P is 0, which is indistinguishable from "passed no flags at all", so 0 stays with the pitch/surface heuristic rather than forcing 8bpp
  * palettized output. The YUV types have no BGRA-sourced packer here.
  */
 function binkSurfaceFromFlags(flags: number): BinkSurface | -1 {
@@ -2342,14 +2340,12 @@ export class BinkW32 implements IModule {
         };
 
         // в”Ђв”Ђ BinkDDSurfaceType(IDirectDrawSurface*) → Bink surface type в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
-        // The return value's meaning depends on the Bink SDK version the game was
-        // built with (constants differ!).  We don't know which version, so we
-        // return 0 (the game stores and passes it back to BinkCopyToBuffer).
-        // The REAL work: store the surface bpp so BinkCopyToBuffer can use it
-        // for format conversion, independent of the opaque constant.
-        this.exports["_BinkDDSurfaceType@4"] = (_ctx, _mem, args) => {
+        // Returns the BINKSURFACE* constant for the surface's pixel format, or -1. The
+        // bpp is also recorded for a BinkCopyToBuffer call that declares no format.
+this.exports["_BinkDDSurfaceType@4"] = (_ctx, _mem, args) => {
             const surfAddr = args[0];
             const sys = System.getInstance();
+            if (!surfAddr) return -1 >>> 0;
 
             const d3d8Surface = resolveD3D8TextureSurface(surfAddr);
             if (d3d8Surface) {
@@ -2367,7 +2363,7 @@ export class BinkW32 implements IModule {
                     this.lastSurfaceBpp = Math.ceil(state.format.bpp / 8);
                     console.log(`[BINK] BinkDDSurfaceType(0x${surfAddr.toString(16)}): ` +
                         `bpp=${state.format.bpp} rMask=0x${state.format.rMask.toString(16)} → stored destBpp=${this.lastSurfaceBpp}`);
-                    return 0;
+                    return binkSurfaceForDDPixelFormat(state.format) >>> 0;
                 }
             }
 
