@@ -11,6 +11,7 @@ import { BottleShipMachine } from "../../src/worker/wwt/machine";
 import { WwtCompiler } from "../../src/worker/wwt/translator";
 import { WwtCpu } from "../../src/worker/wwt/cpu";
 import { installWwtHypercall } from "../../src/worker/wwt/hypercall";
+import { GUEST_CPU_FAMILY, GUEST_CPU_MODEL, GUEST_CPU_STEPPING } from "../../src/worker/core/guest-cpu-identity";
 
 const LIB = fileURLToPath(new URL("../../vendor/v86/build/libv86.mjs", import.meta.url));
 const V86_WASM = fileURLToPath(new URL("../../vendor/v86/build/v86.wasm", import.meta.url));
@@ -414,6 +415,13 @@ for (const [dst, src] of [[0x0010, 0x0023], [0x002b, 0x0008], [0x1233, 0x0001]])
         },
     });
 }
+
+// CPUID leaf 1 names the same family, model and stepping as GetSystemInfo.
+cases.push({
+    name: "cpuid signature", input: [], output: 4,
+    body: [0xb8, ...le32(1), 0x0f, 0xa2, 0x89, 0x07],       // mov eax, 1; cpuid; mov [edi], eax
+    expect: () => le32(GUEST_CPU_FAMILY << 8 | GUEST_CPU_MODEL << 4 | GUEST_CPU_STEPPING),
+});
 
 // 0x67 on loop/loope/loopne in 32-bit code counts in cx and leaves the upper half of ecx alone.
 for (const [name, opcode, count, iterations, left] of [

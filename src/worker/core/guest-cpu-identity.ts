@@ -4,8 +4,9 @@
  * same part, and engines of this era gate their MMX/SSE code paths and cache-size heuristics
  * on whichever of them they happen to read — a disagreement makes them select the older path.
  *
- * These mirror `eax = 3 | 7 << 4 | 6 << 8` in
- * vendor/v86/src/rust/cpu/instructions_0f.rs (family 6, model 7, stepping 3).
+ * These mirror the two CPU engines (family 6, model 7, stepping 3): v86's
+ * `eax = 3 | 7 << 4 | 6 << 8` in vendor/v86/src/rust/cpu/instructions_0f.rs, and WWT's
+ * `lift_cpuid`, set by tools/build-wwt-cpu/patches/0002-cpuid-family-6.patch.
  */
 
 export const GUEST_CPU_FAMILY = 6;
