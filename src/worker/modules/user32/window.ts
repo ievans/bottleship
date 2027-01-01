@@ -14,7 +14,7 @@ import { getWindowClass, getWindowClassByName, getWindowClassId } from './class'
 import { Marshaler } from '../../core/memory/marshaler';
 import { Mem } from '../../core/memory/mem-accessor';
 import { hasPendingStartupShowWindow, takeStartupShowWindow } from '../../core/process-startup-info';
-import { WindowInfo, windows, getWindowByHandle, getCursorDisplayCount, updateCursorDisplayCount, isGuestCursorVisible, syncHostCursorToGuestState, installCursorAndUpdateHostVisibility, getAbsoluteWindowPosition, markGuestCustomPaint, markWindowPaintCycleRan, killWindowTimers, registerWindowDestroyFinalizer, reorderChildInParent, isWindowPosZOrderRequestValid, shouldSeedPaintFromParent, tryLockWindowUpdate, isWindowUpdateLocked, hasSystemControlChildren, getChildWindowExclusions, isEffectivelyVisible, getAncestorClipRect, getVirtualScreenRect } from './shared-state';
+import { WindowInfo, windows, getWindowByHandle, getCursorDisplayCount, updateCursorDisplayCount, isGuestCursorVisible, syncHostCursorToGuestState, installCursorAndUpdateHostVisibility, getAbsoluteWindowPosition, markGuestCustomPaint, markWindowPaintCycleRan, killWindowTimers, registerWindowDestroyFinalizer, reorderChildInParent, isWindowPosZOrderRequestValid, shouldSeedPaintFromParent, tryLockWindowUpdate, isWindowUpdateLocked, hasSystemControlChildren, getChildWindowExclusions, isEffectivelyVisible, getAncestorClipRect, getVirtualScreenRect, getSiblingClipRects } from './shared-state';
 import {
     invalidateWindow,
     validateWindow,
@@ -510,6 +510,7 @@ function publishWindowDC(hWnd: number, hDC: number): boolean {
     // guest-owned child's pixels would be destroyed with nothing to bring them back —
     // every child stays punched out regardless of WS_CLIPCHILDREN.
     const exclusions = hWnd ? getChildWindowExclusions(hWnd) : [];
+    if (win) exclusions.push(...getSiblingClipRects(win));
     const flushed = win && (!isEffectivelyVisible(win)
         || isWindowFullyCoveredByHigherTopLevel(win))
         ? false
@@ -748,6 +749,7 @@ function flushPaintDCToOverlay(hWnd: number, hdc: number): boolean {
     const exclusions = getChildWindowExclusions(hWnd, painted?.wndProc
         ? { repaintedAfterFlush: isGuestPaintedControl }
         : undefined);
+    if (painted) exclusions.push(...getSiblingClipRects(painted));
     // A window that is not EFFECTIVELY visible must not reach the screen, however
     // dutifully it paints: Win32 sends its WM_PAINT to a DC nobody sees. Without this
     // the guest's splash dialogs kept re-flushing after EndDialog had already erased
