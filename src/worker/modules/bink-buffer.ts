@@ -37,6 +37,28 @@ export function binkSurfaceForPixelFormat(bpp: number, rMask: number, gMask: num
     }
 }
 
+/**
+ * BinkDDSurfaceType's answer for a DDPIXELFORMAT, as binkw32.dll computes it: a
+ * BINKSURFACE* constant, or -1 for a format Bink cannot write. Titles validate it.
+ */
+export function binkSurfaceForDDPixelFormat(
+    f: { fourCC?: number; bpp: number; rMask: number; gMask: number; bMask: number; aMask: number },
+): number {
+    if (f.fourCC === 0x59565955) return 14;               // 'UYVY'
+    if (f.fourCC === 0x32315659) return 15;               // 'YV12'
+    if (f.fourCC === 0x32595559) return 13;               // 'YUY2'
+    if (f.bpp === 8) return 0;
+    if (f.bpp === 24) return f.rMask === 0xff0000 ? 1 : 2;
+    if (f.bpp === 32) return (f.rMask === 0xff0000 ? 3 : 4) + (f.aMask ? 2 : 0);
+    const { rMask: r, gMask: g, bMask: b, aMask: a } = f;
+    if (r === 0xf800 && g === 0x7e0 && b === 0x1f) return 10;
+    if (r === 0x7c00 && g === 0x3e0 && b === 0x1f) return a === 0x8000 ? 8 : 9;
+    if (r === 0xfc00 && g === 0x3e0 && b === 0x1f) return 11;
+    if (r === 0xfc00 && g === 0x3f0 && b === 0xf) return 12;
+    if (a === 0xf000 && r === 0xf00 && g === 0xf0 && b === 0xf) return 7;
+    return -1;
+}
+
 export interface BinkRect { left: number; top: number; width: number; height: number; }
 
 /**

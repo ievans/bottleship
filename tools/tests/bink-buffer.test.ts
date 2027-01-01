@@ -7,7 +7,7 @@
  * BinkCopyToBuffer.
  */
 import { describe, expect, test } from "bun:test";
-import { BB, BINKBUFFER_ALLOC_BYTES, binkSurfaceForPixelFormat, blitBinkRects } from "../../src/worker/modules/bink-buffer";
+import { BB, BINKBUFFER_ALLOC_BYTES, binkSurfaceForDDPixelFormat, binkSurfaceForPixelFormat, blitBinkRects } from "../../src/worker/modules/bink-buffer";
 import { binkDestRowPixels } from "../../src/worker/modules/binkw32";
 
 describe("BinkCopyToBuffer destination row", () => {
@@ -74,5 +74,26 @@ describe("blitBinkRects", () => {
         expect(blitBinkRects(src, 4 * bpp, 4, 3, dst, 4 * bpp, 4, 3, bpp,
             [{ left: 0, top: 0, width: 4, height: 3 }], 10, 10)).toBeNull();
         expect(dst.every((b) => b === 0)).toBe(true);
+    });
+});
+
+describe("binkSurfaceForDDPixelFormat", () => {
+    const f = (bpp: number, rMask: number, gMask: number, bMask: number, aMask = 0, fourCC = 0) =>
+        binkSurfaceForDDPixelFormat({ bpp, rMask, gMask, bMask, aMask, fourCC });
+
+    test("answers what binkw32.dll answers", () => {
+        expect(f(16, 0xf800, 0x7e0, 0x1f)).toBe(10);
+        expect(f(16, 0x7c00, 0x3e0, 0x1f)).toBe(9);
+        expect(f(16, 0x7c00, 0x3e0, 0x1f, 0x8000)).toBe(8);
+        expect(f(16, 0xf00, 0xf0, 0xf, 0xf000)).toBe(7);
+        expect(f(24, 0xff0000, 0xff00, 0xff)).toBe(1);
+        expect(f(32, 0xff0000, 0xff00, 0xff)).toBe(3);
+        expect(f(32, 0xff0000, 0xff00, 0xff, 0xff000000)).toBe(5);
+        expect(f(8, 0, 0, 0)).toBe(0);
+        expect(f(0, 0, 0, 0, 0, 0x32595559)).toBe(13);
+    });
+
+    test("is -1 for a format Bink cannot write", () => {
+        expect(f(16, 0xff00, 0xff, 0)).toBe(-1);
     });
 });
