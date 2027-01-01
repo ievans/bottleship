@@ -113,6 +113,9 @@ export class WindowManager {
     private classes: Map<string, WindowClass> = new Map();
     private messageQueue: MessageQueue = new MessageQueue();
 
+    /** Caller tid → owner tids of the cross-thread sends it is currently running inline. */
+    private inlineSendOwners: Map<number, number[]> = new Map();
+
     private nextHwnd = DESKTOP_HWND + 1; // reserve DESKTOP_HWND for the desktop pseudo-handle
     private activeHwnd = 0;     // Active top-level window (GetActiveWindow)
     private focusHwnd = 0;      // Focus window — may be a child (GetFocus)
@@ -483,7 +486,8 @@ export class WindowManager {
 
         // Resolve owning thread — on Windows, PostMessage routes to the thread that created the window
         const system = System.getInstance();
-        const creatorThreadId = system.scheduler?.getCurrentThreadId() ?? 0;
+        const currentThreadId = system.scheduler?.getCurrentThreadId() ?? 0;
+        const creatorThreadId = this.inlineSendOwners.get(currentThreadId)?.at(-1) ?? currentThreadId;
 
         // An owned top-level window inherits its owner's topmost status, otherwise
         // the owner would cover the popup and receive its mouse input (SetWindowPos contract).
@@ -971,6 +975,22 @@ export class WindowManager {
      * Get the thread that owns a window (the thread that called CreateWindowEx).
      * On Windows, PostMessage routes to the owning thread's queue.
      */
+    /**
+     * We run a cross-thread SendMessage on the sender's stack, but Windows runs it on the
+     * window's thread, so windows it creates belong to that thread. Returns the undo.
+     */
+    enterInlineSend(hwnd: number, callerThreadId: number): (() => void) | undefined {
+        const owner = this.getWindowOwnerThread(hwnd);
+        if (!owner || owner === callerThreadId) return undefined;
+        let stack = this.inlineSendOwners.get(callerThreadId);
+        if (!stack) this.inlineSendOwners.set(callerThreadId, stack = []);
+        stack.push(owner);
+        return () => {
+            stack.pop();
+            if (stack.length === 0) this.inlineSendOwners.delete(callerThreadId);
+        };
+    }
+
     getWindowOwnerThread(hwnd: number): number {
         return this.windows.get(hwnd)?.creatorThreadId ?? 0;
     }
@@ -1129,6 +1149,7 @@ export class WindowManager {
         this.windows.clear();
         this.classes.clear();
         this.messageQueue.clear();
+        this.inlineSendOwners.clear();
         this.nextHwnd = DESKTOP_HWND + 1;
         this.activeHwnd = 0;
         this.focusHwnd = 0;

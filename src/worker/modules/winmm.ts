@@ -2075,8 +2075,10 @@ export class WinMM implements IModule {
 
                 // Ensure playback is active on every write (worklet may have stopped)
                 setCtrl(device.sab, CTRL_STATE, STATE_PLAYING);
+                // A queue of buffers is not a loop: once it drains the device is silent, so the
+                // play head must wait at the write cursor. Only the single-buffer DMA case wraps.
+                setCtrl(device.sab, CTRL_LOOP_MODE, device.multiBuffer ? 0 : -1);
                 if (!device.isPlaying) {
-                    setCtrl(device.sab, CTRL_LOOP_MODE, -1); // loop forever (streaming)
                     device.isPlaying = true;
                     device.startTime = performance.now();
                 }

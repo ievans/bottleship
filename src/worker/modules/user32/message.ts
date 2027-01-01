@@ -2256,11 +2256,15 @@ export function createMessageExports(): Record<string, ThunkImplementation> {
             // with 4 args → 16 bytes of stack cleanup. The WndProc's return value becomes the
             // SendMessage LRESULT.
             if (allowGuestDispatch && targetWindow.wndProc && !isSentinelWndProc(targetWindow.wndProc)) {
+                const system = System.getInstance();
+                const leave = system.windowManager.enterInlineSend(hWnd, system.scheduler.getCurrentThreadId());
                 const dispatchResult = invokeGuestWndProcSync(
                     ctx, mem, targetWindow.wndProc, hWnd, msg, wParam, lParam,
                     16, 'SendMessageW',
-                    (wndRet: number): number | null => wndRet >>> 0,
+                    (wndRet: number): number | null => { leave?.(); return wndRet >>> 0; },
                 );
+                // Nothing entered the guest (no callback manager, or the invoke failed).
+                if (!dispatchResult?.suspendedForCallback) leave?.();
                 if (dispatchResult) return dispatchResult;
             }
         }

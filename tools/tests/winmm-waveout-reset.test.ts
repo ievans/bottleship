@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { WinMM } from "../../src/worker/modules/winmm";
 import {
+    CTRL_FLAGS,
+    CTRL_LOOP_MODE,
     CTRL_PLAY_CURSOR,
+    FLAG_STREAMING,
     CTRL_RESERVED,
     CTRL_STATE,
     CTRL_STOP_REQUESTED,
@@ -67,5 +70,16 @@ describe("waveOutReset followed by new buffers", () => {
         expect(d.write()).toBe(MMSYSERR_NOERROR);
         expect(d.call("waveOutReset", [d.hwo])).toBe(MMSYSERR_NOERROR);
         expect(getCtrl(d.sab, CTRL_STATE)).toBe(STATE_STOPPED);
+    });
+});
+
+describe("waveOut queue drain", () => {
+    test("a stream of buffers does not loop, so the device is silent once the queue drains", () => {
+        const d = open();
+        expect(d.write()).toBe(MMSYSERR_NOERROR);
+        expect(getCtrl(d.sab, CTRL_LOOP_MODE)).toBe(-1);
+        expect(d.write()).toBe(MMSYSERR_NOERROR);
+        expect(getCtrl(d.sab, CTRL_LOOP_MODE)).toBe(0);
+        expect(getCtrl(d.sab, CTRL_FLAGS) & FLAG_STREAMING).not.toBe(0);
     });
 });

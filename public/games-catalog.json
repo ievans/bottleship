@@ -589,6 +589,17 @@
     "enabled": true
   },
   {
+    "id": "space-cadet-pinball",
+    "name": "3D Pinball",
+    "subtitle": "Space Cadet",
+    "wgbUrl": "/apps/external-wgb/space-cadet-pinball.wgb",
+    "coverUrl": "/covers/space-cadet-pinball-title.jpg",
+    "description": "The pinball table that shipped with Windows XP: launch the ball, complete missions and climb the ranks.",
+    "year": "2001",
+    "genre": "Pinball",
+    "enabled": true
+  },
+  {
     "id": "close-combat-2",
     "name": "Close Combat II",
     "subtitle": "A Bridge Too Far",
@@ -643,6 +654,15 @@
     "description": "Explore an enchanted castle and answer trivia from the encyclopedia to lift its curse.",
     "year": "1997",
     "genre": "Trivia",
+    "enabled": true
+  },
+  {
+    "id": "logic-spiders",
+    "name": "Revenge of the Logic Spiders",
+    "wgbUrl": "/apps/external-wgb/logic-spiders.wgb",
+    "coverUrl": "/covers/logic-spiders-title.jpg",
+    "description": "Run a maze, and answer a logic question to get past each spider.",
+    "genre": "Educational",
     "enabled": true
   },
   {
@@ -703,6 +723,18 @@
     "description": "Fly Allied and German fighters over wartime Europe in missions, campaigns or quick dogfights.",
     "year": "1998",
     "genre": "Flight sim",
+    "ownCopy": true,
+    "enabled": true
+  },
+  {
+    "id": "mavis-beacon",
+    "name": "Mavis Beacon Teaches Typing 10",
+    "subtitle": "Your own copy",
+    "wgbUrl": "/apps/mavis-beacon.wgb",
+    "coverUrl": "/covers/mavis-beacon-10-box.jpg",
+    "description": "Learn to type with Mavis Beacon's lessons, typing tests and practice games.",
+    "year": "1999",
+    "genre": "Educational",
     "ownCopy": true,
     "enabled": true
   }

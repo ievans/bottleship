@@ -226,6 +226,24 @@ function insertMenu(mem: Uint8Array, args: number[], wide: boolean): number {
     return 1;
 }
 
+/** The menu built from hInstance's RT_MENU resource, or 0 if it has no such resource. */
+export function loadMenuResource(mem: Uint8Array, hInstance: number, resourceId: number | string): number {
+    const entry = findResourceInPE(mem, hInstance || 0x00400000, RT_MENU, resourceId);
+    return entry ? parseMenuTemplate(mem, entry.moduleBase + entry.dataRVA, entry.size) : 0;
+}
+
+function loadMenuOrEmpty(mem: Uint8Array, hInstance: number, resourceId: number | string, api: string): number {
+    const name = typeof resourceId === 'number' ? `#${resourceId}` : resourceId;
+    const loaded = loadMenuResource(mem, hInstance, resourceId);
+    if (loaded) {
+        Logger.log(LogCategory.USER32, `${api}(0x${hInstance.toString(16)}, "${name}") -> 0x${loaded.toString(16)} (${menus.get(loaded)?.items.length ?? 0} items from PE)`);
+        return loaded;
+    }
+    const handle = allocMenu(false);
+    Logger.warn(LogCategory.USER32, `${api}(0x${hInstance.toString(16)}, "${name}") -> 0x${handle.toString(16)} (empty, resource not found)`);
+    return handle;
+}
+
 export function resetMenuState(): void {
     menus.clear();
     menuRevision++;
@@ -594,20 +612,7 @@ export function createMenuExports(): Record<string, ThunkImplementation> {
         const resourceId: number | string = (lpMenuName !== 0 && lpMenuName < 0x10000)
             ? lpMenuName
             : (lpMenuName ? Marshaler.readString(mem, lpMenuName) : '');
-        const nameOrId = typeof resourceId === 'number' ? `#${resourceId}` : resourceId;
-
-        const moduleBase = hInstance || 0x00400000;
-        const entry = findResourceInPE(mem, moduleBase, RT_MENU, resourceId);
-        if (entry) {
-            const dataAddr = entry.moduleBase + entry.dataRVA;
-            const handle = parseMenuTemplate(mem, dataAddr, entry.size);
-            Logger.log(LogCategory.USER32, `LoadMenuA(0x${hInstance.toString(16)}, "${nameOrId}") -> 0x${handle.toString(16)} (${menus.get(handle)?.items.length ?? 0} items from PE)`);
-            return handle;
-        }
-
-        const handle = allocMenu(false);
-        Logger.warn(LogCategory.USER32, `LoadMenuA(0x${hInstance.toString(16)}, "${nameOrId}") -> 0x${handle.toString(16)} (empty, resource not found)`);
-        return handle;
+        return loadMenuOrEmpty(mem, hInstance, resourceId, 'LoadMenuA');
     };
 
     exports['LoadMenuW'] = (ctx, mem, args) => {
@@ -616,20 +621,7 @@ export function createMenuExports(): Record<string, ThunkImplementation> {
         const resourceId: number | string = (lpMenuName !== 0 && lpMenuName < 0x10000)
             ? lpMenuName
             : (lpMenuName ? Marshaler.readWideString(mem, lpMenuName) : '');
-        const nameOrId = typeof resourceId === 'number' ? `#${resourceId}` : resourceId;
-
-        const moduleBase = hInstance || 0x00400000;
-        const entry = findResourceInPE(mem, moduleBase, RT_MENU, resourceId);
-        if (entry) {
-            const dataAddr = entry.moduleBase + entry.dataRVA;
-            const handle = parseMenuTemplate(mem, dataAddr, entry.size);
-            Logger.log(LogCategory.USER32, `LoadMenuW(0x${hInstance.toString(16)}, "${nameOrId}") -> 0x${handle.toString(16)} (${menus.get(handle)?.items.length ?? 0} items from PE)`);
-            return handle;
-        }
-
-        const handle = allocMenu(false);
-        Logger.warn(LogCategory.USER32, `LoadMenuW(0x${hInstance.toString(16)}, "${nameOrId}") -> 0x${handle.toString(16)} (empty, resource not found)`);
-        return handle;
+        return loadMenuOrEmpty(mem, hInstance, resourceId, 'LoadMenuW');
     };
 
     exports['SetMenuItemBitmaps'] = (ctx, mem, args) => {

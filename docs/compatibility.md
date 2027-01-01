@@ -30,6 +30,7 @@ and the [smoke run instructions](harness.md#smoke-runs).
 
 | Title | Status | GOG |
 |-------|--------|:---:|
+| Mavis Beacon Teaches Typing Special Edition 10 | Playable. Registers a new student, enters the classroom and accepts typing in the first Beginner lesson. Sound and the typing games are not checked. [Bundle recipe](mavis-beacon.md) | |
 | Microsoft Combat Flight Simulator: WWII Europe Series (1998, CD) | Playable. Fast WWT reached the menus and flew a Quick Combat sortie from the Spitfire cockpit. Two players on a local relay hosted, joined and both got airborne; seeing the other player's aircraft in flight is not yet confirmed. Known: the aircraft chooser ("Change/Modify") crashes, so keep the default Spitfire; the Join button can look greyed out when it works. Build with `bun tools/make-cfs-wgb.ts <disc.iso> combat-flight-simulator.wgb` | |
 | Re-Volt | Playable. Both retail and beta reached Toys in the Hood 1 in Fast WWT. The RC Bandit accelerated to 28 mph in both runs | ✓ |
 | Heroes of Might & Magic III | [WWT scenario and music verified after the Bink fix](#wwt-release-check) | ✓ |

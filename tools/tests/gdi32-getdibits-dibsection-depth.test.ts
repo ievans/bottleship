@@ -130,3 +130,25 @@ describe("GetDIBits on DIBSections: other depths, partial reads, reserved byte",
         for (let i = 0; i < W * H; i++) expect(mem[OUT + i * 4 + 3]).toBe(0);
     });
 });
+
+describe("GetDIBits BI_BITFIELDS requests", () => {
+    const getDIBits = createPaintingExports()["GetDIBits"]!;
+
+    it("returns the channel masks for a 32 bpp request", () => {
+        for (const lpvBits of [0, OUT]) {
+            const { mem, hbm } = setup(32, true, 32, -H);
+            const dv = new DataView(mem.buffer);
+            dv.setUint32(BMI + 16, 3, true);
+            getDIBits({} as any, mem, [0, hbm, 0, H, lpvBits, BMI, 0] as any);
+            expect(dv.getUint32(BMI + 16, true)).toBe(3);
+            expect([40, 44, 48].map((o) => dv.getUint32(BMI + o, true))).toEqual([0x00ff0000, 0x0000ff00, 0x000000ff]);
+        }
+    });
+
+    it("leaves the bytes after the header alone for a BI_RGB request", () => {
+        const { mem, hbm } = setup(32, true, 32, -H);
+        mem.fill(0xcc, BMI + 40, BMI + 52);
+        getDIBits({} as any, mem, [0, hbm, 0, H, OUT, BMI, 0] as any);
+        expect(Array.from(mem.subarray(BMI + 40, BMI + 52))).toEqual(new Array(12).fill(0xcc));
+    });
+});
