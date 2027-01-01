@@ -60,8 +60,10 @@ Sources for the demo covers added in October 2026:
 | `age-of-empires-2-box.jpg` | Age of Empires II: The Age of Kings (1999), PC CD case front | [Internet Archive disc scan](https://archive.org/details/age-of-empires2aok), cropped and resized |
 | `combat-flight-simulator-box.jpg` | Microsoft Combat Flight Simulator: WWII Europe Series, Atari reissue jewel case | [Internet Archive item image](https://archive.org/details/microsoft-combat-flight-simulator-wwii-europe-series_202207), resized |
 | `cnc-red-alert-box.jpg` | Command & Conquer: Red Alert (1996), original PC box | [Internet Archive scan](https://archive.org/details/command-conquer-red-alert-1), front resized to 600 px wide |
+| `space-cadet-pinball-title.jpg` | 3D Pinball for Windows: Space Cadet (Windows XP) | Composed from a screenshot of the running game |
 | `encarta98-mindmaze.jpg` | Encarta 98 Encyclopedia (1997), MindMaze title art | Composed from a screenshot of the game's MindMaze title screen |
 | `logic-spiders-title.jpg` | Revenge of the Logic Spiders, title art | The game's own About image, converted to JPEG |
+| `mavis-beacon-10-box.jpg` | Mavis Beacon Teaches Typing 10 (1999), CD-ROM label | [Internet Archive disc scan](https://archive.org/details/mavis-standard-10), resized |
 
 A game added in the browser has no catalog entry. If its bundle carries no cover, the library uses
 `imported.json`, keyed by the manifest name in lower case with everything but letters and digits removed.

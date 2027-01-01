@@ -7,6 +7,8 @@ const SEPARATOR_HEIGHT = 7;
 const WM_COMMAND = 0x0111;
 const WM_INITMENU = 0x0116;
 const WM_INITMENUPOPUP = 0x0117;
+const WM_NCMOUSEMOVE = 0x00A0;
+const WM_NCLBUTTONDOWN = 0x00A1;
 const WM_MOUSEMOVE = 0x0200;
 const WM_LBUTTONDOWN = 0x0201;
 const WM_LBUTTONUP = 0x0202;
@@ -14,6 +16,7 @@ const WM_KEYDOWN = 0x0100;
 const MFS_DISABLED = 3;
 const MF_CHECKED = 8;
 const MF_SEPARATOR = 0x0800;
+const WS_DISABLED = 0x08000000;
 
 interface Box {
     x: number;
@@ -41,10 +44,12 @@ let layout: MenuLayout | null = null;
 // @transient(cache key for the displayed menu pixels)
 let lastKey = '';
 
+/** The window whose menu bar is on screen: the active window, or the one that owns it.
+ *  An owned dialog leaves its owner's menu bar visible. */
 function getOwner() {
-    const hwnd = System.getInstance().windowManager.getActiveWindow()?.hwnd ?? 0;
-    const owner = windows.get(hwnd);
-    return owner?.hMenu && isEffectivelyVisible(owner) ? owner : undefined;
+    let win = windows.get(System.getInstance().windowManager.getActiveWindow()?.hwnd ?? 0);
+    for (let i = 0; win && !win.hMenu && i < 32; i++) win = win.parent ? windows.get(win.parent) : undefined;
+    return win?.hMenu && isEffectivelyVisible(win) ? win : undefined;
 }
 
 function contains(box: Box, x: number, y: number): boolean {
@@ -139,7 +144,10 @@ export function getGdiMenuLayer(width: number, height: number): { canvas: Offscr
 
 export function getGdiMenuMouseWindow(x: number, y: number): number {
     if (!layout || (!selection && !contains(layout.bar, x, y))) return 0;
-    return layout.hwnd === getOwner()?.handle && !isGameContentOnScreen() ? layout.hwnd : 0;
+    const owner = getOwner();
+    // A modal dialog disables its owner, whose menu then takes no input.
+    if (!owner || (owner.style & WS_DISABLED)) return 0;
+    return layout.hwnd === owner.handle && !isGameContentOnScreen() ? layout.hwnd : 0;
 }
 
 export function handleGdiMenuMessage(message: number, wParam: number, x: number, y: number): boolean {
@@ -179,4 +187,20 @@ export function handleGdiMenuMessage(message: number, wParam: number, x: number,
         system.windowManager.postMessage(active.hwnd, WM_COMMAND, entry.item.id & 0xFFFF, 0);
     }
     return true;
+}
+
+/**
+ * DefWindowProc's share of the menu bar: non-client mouse messages with HTMENU. A popup
+ * opens on button down; a bar item without one fires on release. Coordinates are screen.
+ */
+export function handleGdiMenuNcMessage(hwnd: number, message: number, x: number, y: number): void {
+    if (layout?.hwnd !== hwnd) return;
+    if (message === WM_NCMOUSEMOVE) {
+        handleGdiMenuMessage(WM_MOUSEMOVE, 0, x, y);
+        return;
+    }
+    const entry = layout.levels[0].find(candidate => contains(candidate, x, y));
+    if (entry && (message === WM_NCLBUTTONDOWN) === !!entry.item.hSubMenu) {
+        handleGdiMenuMessage(WM_LBUTTONUP, 0, x, y);
+    }
 }

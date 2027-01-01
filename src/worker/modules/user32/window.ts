@@ -12,6 +12,8 @@ import { EmulatorConfig } from '../../core/emulator-config-manager';
 import { DESKTOP_HWND } from '../../runtime/windowing/window-manager';
 import { getWindowClass, getWindowClassByName, getWindowClassId } from './class';
 import { Marshaler } from '../../core/memory/marshaler';
+import { loadMenuResource } from './menu';
+import { handleGdiMenuNcMessage } from './menu-bar';
 import { Mem } from '../../core/memory/mem-accessor';
 import { hasPendingStartupShowWindow, takeStartupShowWindow } from '../../core/process-startup-info';
 import { WindowInfo, windows, getWindowByHandle, getCursorDisplayCount, updateCursorDisplayCount, isGuestCursorVisible, syncHostCursorToGuestState, installCursorAndUpdateHostVisibility, getAbsoluteWindowPosition, markGuestCustomPaint, markWindowPaintCycleRan, killWindowTimers, registerWindowDestroyFinalizer, reorderChildInParent, isWindowPosZOrderRequestValid, shouldSeedPaintFromParent, tryLockWindowUpdate, isWindowUpdateLocked, hasSystemControlChildren, getChildWindowExclusions, isEffectivelyVisible, getAncestorClipRect, getVirtualScreenRect, getSiblingClipRects } from './shared-state';
@@ -1190,7 +1192,8 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
         hWndParent: number,
         hMenu: number,
         hInstance: number,
-        lpParam: number
+        lpParam: number,
+        mem: Uint8Array,
     ): WindowInfo | null {
         // Find class
         let classInfo: any;
@@ -1246,8 +1249,13 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
             ? { width: Math.max(0, nWidth | 0), height: Math.max(0, nHeight | 0) }
             : resolveSize(nWidth, nHeight);
 
+        // A top-level window created without a menu gets its class menu.
+        const menu = hMenu || (!isChildWindow && classInfo?.menuName !== undefined
+            ? loadMenuResource(mem, classInfo.hInstance || hInstance, classInfo.menuName)
+            : 0);
+
         const size = clientSizeFromCreateWindow(
-            dwStyle, dwExStyle, hMenu, outerSize.width, outerSize.height);
+            dwStyle, dwExStyle, menu, outerSize.width, outerSize.height);
 
         const resolvedClassName = typeof className === 'string'
             ? (builtinDescr?.name ?? className)
@@ -1278,7 +1286,7 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
             size.width,
             size.height,
             hWndParent,
-            hMenu,
+            menu,
             hInstance,
             lpParam
         );
@@ -1293,7 +1301,7 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
             y: resolvedY,
             width: size.width,
             height: size.height,
-            hMenu: ((dwStyle & 0x40000000) === 0 && hMenu) ? hMenu : undefined,
+            hMenu: (!isChildWindow && menu) ? menu : undefined,
             controlId: controlIdFromCreateWindow(dwStyle, hMenu),
             // Never self-parent: a window whose parent handle equals its own (or the
             // desktop pseudo-handle) is top-level. Self-parenting would form a cycle in
@@ -1641,7 +1649,7 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
 
         Logger.log(LogCategory.USER32, `CreateWindowExA("${className}", "${windowName}", 0x${dwStyle.toString(16)})`);
 
-        const windowInfo = createInternal(className, windowName, dwStyle, dwExStyle, X, Y, nWidth, nHeight, hWndParent, hMenu, hInstance, lpParam);
+        const windowInfo = createInternal(className, windowName, dwStyle, dwExStyle, X, Y, nWidth, nHeight, hWndParent, hMenu, hInstance, lpParam, mem);
         if (!windowInfo) return 0;
         if (!hWndParent && (windowName || windowInfo.visible)) {
             System.getInstance().notifyWindowTitle(windowName, 'CreateWindowEx', windowInfo.visible);
@@ -1669,7 +1677,7 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
 
         Logger.log(LogCategory.USER32, `CreateWindowExW("${className}", "${windowName}", 0x${dwStyle.toString(16)})`);
 
-        const windowInfo = createInternal(className, windowName, dwStyle, dwExStyle, X, Y, nWidth, nHeight, hWndParent, hMenu, hInstance, lpParam);
+        const windowInfo = createInternal(className, windowName, dwStyle, dwExStyle, X, Y, nWidth, nHeight, hWndParent, hMenu, hInstance, lpParam, mem);
         if (!windowInfo) return 0;
         if (!hWndParent && (windowName || windowInfo.visible)) {
             System.getInstance().notifyWindowTitle(windowName, 'CreateWindowEx', windowInfo.visible);
@@ -1808,6 +1816,11 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
         const win = windows.get(hWnd);
         if (Msg === WM_NCHITTEST) {
             return defWindowProcNcHitTest(win, lParam);
+        }
+        // WM_NCMOUSEMOVE / WM_NCLBUTTONDOWN / WM_NCLBUTTONUP over the menu bar (HTMENU).
+        if (Msg >= 0x00A0 && Msg <= 0x00A2 && wParam === 5) {
+            handleGdiMenuNcMessage(hWnd, Msg, (lParam << 16) >> 16, lParam >> 16);
+            return 0;
         }
         if (win && Msg === WM_WINDOWPOSCHANGED && lParam) {
             const flags = Mem.readUint32(lParam + 24) ?? 0;

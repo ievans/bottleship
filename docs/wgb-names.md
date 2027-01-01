@@ -58,6 +58,7 @@ is still listed, under its file name and without a description. Names are case-s
 | Age of Empires II (Trial) | `age-of-empires-2-trial.wgb` |
 | Sid Meier's Civilization III (Complete) | `civilization3-complete.wgb` |
 | Command & Conquer: Red Alert | `cnc-red-alert.wgb` |
+| 3D Pinball (Space Cadet) | `space-cadet-pinball.wgb` |
 | Close Combat II (A Bridge Too Far) | `close-combat-2.wgb` |
 | Pharaoh (Gold) | `pharaoh-gold.wgb` |
 | Oregon Trail II | `oregon-trail-2.wgb` |
@@ -69,3 +70,4 @@ is still listed, under its file name and without a description. Names are case-s
 | Battlefield 1942 (Your own copy) | `bf1942.wgb` |
 | Star Wars: Battlefront (Your own copy) | `star-wars-battlefront.wgb` |
 | Microsoft Combat Flight Simulator (Your own copy) | `combat-flight-simulator.wgb` |
+| Mavis Beacon Teaches Typing 10 (Your own copy) | `mavis-beacon.wgb` |
