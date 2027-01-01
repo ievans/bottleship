@@ -132,6 +132,8 @@ export const CTL_REQ_SEQ = 30;
 export const CTL_IO_HEARTBEAT = 31;
 export const CTL_IO_DISK_COMPLETE = 32;
 export const CTL_IO_DISK_WRITE_FAILURES = 33;
+/** Bumped for every piece of a response body the network delivers. */
+export const CTL_IO_PROGRESS = 34;
 export const CTL_WORDS = 64;
 
 /**
@@ -186,9 +188,8 @@ export const ST_REQ = 1;
 export const ST_DONE = 2;
 export const ST_ERR = 3;
 
-/** Guest Atomics.wait slice (ms). A missed notify degrades to a thrown timeout
- *  (caller can fall back) instead of a permanent hang. Generous: a genuine cold
- *  fetch over a slow link can take seconds. */
+/** How long a request may see no network progress (ms). A missed notify degrades to a
+ *  thrown timeout instead of a permanent hang, while a slow transfer is left to finish. */
 export const WAIT_TIMEOUT_MS = 30_000;
 
 /**

@@ -83,3 +83,31 @@ describe("HTTP range version and retry", () => {
         source.close();
     });
 });
+
+describe("HTTP range deadline", () => {
+    const trickle = (gapMs: number, parts: number) => (request: Request): Response => {
+        if (request.method === "HEAD") return head();
+        const full = range(request);
+        return new Response(new ReadableStream({
+            async start(controller) {
+                const bytes = new Uint8Array(await full.arrayBuffer());
+                const step = Math.ceil(bytes.length / parts);
+                for (let at = 0; at < bytes.length; at += step) {
+                    await Bun.sleep(gapMs);
+                    controller.enqueue(bytes.slice(at, at + step));
+                }
+                controller.close();
+            },
+        }), { status: 206, headers: full.headers });
+    };
+    test("a slow body that keeps arriving outlives the timeout", async () => {
+        const source = await HttpRangeSource.create(serve(trickle(40, 16)), { timeoutMs: 300, retries: 0 });
+        expect(await source.readRange(0, 64)).toEqual(content);
+        source.close();
+    });
+    test("a body that stops arriving is abandoned", async () => {
+        const source = await HttpRangeSource.create(serve(trickle(2000, 2)), { timeoutMs: 100, retries: 0 });
+        await expect(source.readRange(0, 64)).rejects.toThrow();
+        source.close();
+    });
+});

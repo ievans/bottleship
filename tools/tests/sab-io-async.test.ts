@@ -8,10 +8,10 @@
 // source (nothing is served from a cache) and asserts on max-in-flight, and the
 // sequential case is included precisely to show the metric goes to 1 when it should.
 
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, jest } from "bun:test";
 import { SabIoSource } from "../../src/worker/runtime/filesystem/sab-io-source";
 import type { SabWorkerLike } from "../../src/worker/runtime/filesystem/sab-io-source";
-import { SAB_TOTAL_BYTES, layoutMismatch, sabLayout } from "../../src/worker/runtime/filesystem/sab-io-protocol";
+import { CTL_IO_PROGRESS, CTL_WORDS, SAB_TOTAL_BYTES, WAIT_TIMEOUT_MS, layoutMismatch, sabLayout } from "../../src/worker/runtime/filesystem/sab-io-protocol";
 
 /**
  * Stands in for the I/O worker: answers `areq` after a macrotask, and records how many
@@ -127,5 +127,28 @@ describe("SAB layout handshake", () => {
             expect(layoutMismatch(bad)).toContain(k);
         }
         expect(layoutMismatch(undefined)).not.toBeNull();
+    });
+});
+
+describe("SabIoSource async deadline", () => {
+    it("waits while the network is delivering, and gives up once it stops", async () => {
+        jest.useFakeTimers();
+        try {
+            const worker = new StubIoWorker();
+            const sab = new SharedArrayBuffer(SAB_TOTAL_BYTES);
+            const source = SabIoSource.attachForTest(worker, sab, 1 << 20);
+            worker.hold();
+            let error: Error | null = null;
+            void source.readRange(0, 16).catch((e: Error) => { error = e; });
+            Atomics.add(new Int32Array(sab, 0, CTL_WORDS), CTL_IO_PROGRESS, 1);
+            jest.advanceTimersByTime(WAIT_TIMEOUT_MS);
+            await Promise.resolve();
+            expect(error).toBeNull();
+            jest.advanceTimersByTime(WAIT_TIMEOUT_MS);
+            await Promise.resolve();
+            expect(String(error)).toContain("timed out");
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });
