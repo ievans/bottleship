@@ -46,7 +46,7 @@ async function initialize(msg: any): Promise<void> {
     const maxInflight = Math.max(1, tune.maxInflight ?? 6);
     const cacheBytes = (tune.cacheMB ? Math.max(16, tune.cacheMB) * 1024 * 1024 : maxInflight * chunkBytes * 8);
     const prefetchChunks = Math.max(0, tune.prefetchChunks ?? 2);
-    const source = await HttpRangeSource.create(msg.url);
+    const source = await HttpRangeSource.create(msg.url, { onProgress: () => Atomics.add(ctl, P.CTL_IO_PROGRESS, 1) });
     if (!source.etag) { source.close(); throw new Error("WGB streaming requires a strong ETag"); }
     if (msg.expected && (source.etag !== msg.expected.etag || source.size !== msg.expected.size)) {
         source.close();

@@ -18,7 +18,7 @@ import {
     SAB_TOTAL_BYTES, CTL_WORDS, CTL_STATE, CTL_RESP_LEN, CTL_ERRNO, CTL_RESP_SEQ,
     META_OFFSET_BYTES, META_REQ_OFF, META_REQ_LEN, META_REQ_SEQ, META_WORDS,
     DATA_OFFSET_BYTES, DATA_BYTES,
-    ST_IDLE, ST_REQ, ST_ERR, WAIT_TIMEOUT_MS, CTL_IO_DEAD, CTL_REQ_SEQ, CTL_IO_HEARTBEAT,
+    ST_IDLE, ST_REQ, ST_ERR, WAIT_TIMEOUT_MS, CTL_IO_DEAD, CTL_REQ_SEQ, CTL_IO_HEARTBEAT, CTL_IO_PROGRESS,
     readIoWorkerStats, sabLayout,
 } from "./sab-io-protocol";
 import type { IoWorkerStats } from "./sab-io-protocol";
@@ -385,12 +385,21 @@ export class SabIoSource implements ZipSource {
         const id = ++this._asyncId;
         this._asyncRequests++;
         return new Promise<Uint8Array>((resolve, reject) => {
-            const timer = setTimeout(() => {
-                if (!this._pending.delete(id)) return;
+            let progress = Atomics.load(this.ctl, CTL_IO_PROGRESS);
+            const expire = (): void => {
+                const pending = this._pending.get(id);
+                if (!pending) return;
+                const now = Atomics.load(this.ctl, CTL_IO_PROGRESS);
+                if (now !== progress) {
+                    progress = now;
+                    pending.timer = setTimeout(expire, WAIT_TIMEOUT_MS);
+                    return;
+                }
+                this._pending.delete(id);
                 this._asyncFailed++;
                 reject(new Error(`SabIoSource: async read timed out (off=${s} len=${e - s})`));
-            }, WAIT_TIMEOUT_MS);
-            this._pending.set(id, { resolve, reject, at: performance.now(), timer, len: e - s, off: s, hint });
+            };
+            this._pending.set(id, { resolve, reject, at: performance.now(), timer: setTimeout(expire, WAIT_TIMEOUT_MS), len: e - s, off: s, hint });
             if (this._pending.size > this._asyncMaxInFlight) this._asyncMaxInFlight = this._pending.size;
             try { if (!this.recovery) this.worker.postMessage({ type: "areq", id, off: s, len: e - s, hint }); }
             catch (error) { this.fail(new Error(`SabIoSource: post failed: ${error}`)); }
@@ -428,7 +437,8 @@ export class SabIoSource implements ZipSource {
         // and it can never fall below `requests`, so only the bracketed time and the
         // wait's own return value say whether the guest actually stopped.
         let blockedMs = 0;
-        const deadline = performance.now() + WAIT_TIMEOUT_MS;
+        let deadline = performance.now() + WAIT_TIMEOUT_MS;
+        let progress = Atomics.load(this.ctl, CTL_IO_PROGRESS);
         for (;;) {
             const seen = Atomics.load(this.ctl, CTL_RESP_SEQ);
             if (seen === seq) break;
@@ -439,6 +449,11 @@ export class SabIoSource implements ZipSource {
             if (r === "ok") this._waitsBlocked++;
             else if (r === "not-equal") this._waitsNotEqual++;
             else this._waitsTimedOut++;
+            const now = Atomics.load(this.ctl, CTL_IO_PROGRESS);
+            if (now !== progress) {
+                progress = now;
+                deadline = performance.now() + WAIT_TIMEOUT_MS;
+            }
             const heartbeat = Atomics.load(this.ctl, CTL_IO_HEARTBEAT);
             if (heartbeat && ((Date.now() | 0) - heartbeat | 0) > 4000) {
                 this.recordBlock(blockedMs);

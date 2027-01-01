@@ -6,11 +6,33 @@ export interface RangeTransportOptions {
     timeoutMs?: number;
     retries?: number;
     retryDelayMs?: number;
+    /** Called as response body arrives. */
+    onProgress?: () => void;
 }
 
 class RetryableRangeError extends Error {}
 
-/** The deadline covers both headers and body; a stuck body must release its fetch slot. */
+async function readBody(response: Response, progressed: () => void): Promise<Uint8Array> {
+    const parts: Uint8Array[] = [];
+    let length = 0;
+    const reader = response.body!.getReader();
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        length += value.length;
+        progressed();
+    }
+    const bytes = new Uint8Array(length);
+    let at = 0;
+    for (const part of parts) {
+        bytes.set(part, at);
+        at += part.length;
+    }
+    return bytes;
+}
+
+/** `timeoutMs` bounds silence, not the transfer: a slow link must finish, a stuck one release its slot. */
 export class HttpRangeSource implements ZipSource {
     readonly size: number;
     readonly etag: string | null;
@@ -30,6 +52,7 @@ export class HttpRangeSource implements ZipSource {
             timeoutMs: options.timeoutMs ?? 8_000,
             retries: options.retries ?? 2,
             retryDelayMs: options.retryDelayMs ?? 200,
+            onProgress: options.onProgress ?? (() => {}),
         };
         const probe = new HttpRangeSource(url, 0, null, opts);
         try {
@@ -53,7 +76,12 @@ export class HttpRangeSource implements ZipSource {
             if (this.closed) throw new Error("HTTP range source closed");
             const controller = new AbortController();
             this.active.add(controller);
-            const timer = setTimeout(() => controller.abort(), this.options.timeoutMs);
+            let timer = setTimeout(() => controller.abort(), this.options.timeoutMs);
+            const progressed = (): void => {
+                clearTimeout(timer);
+                timer = setTimeout(() => controller.abort(), this.options.timeoutMs);
+                this.options.onProgress();
+            };
             let retry = false;
             let delay = this.options.retryDelayMs * 2 ** attempt;
             try {
@@ -74,7 +102,8 @@ export class HttpRangeSource implements ZipSource {
                     await response.body?.cancel();
                     throw new BundleVersionError(`WGB ETag changed for ${this.url}`);
                 }
-                const bytes = body ? new Uint8Array(await response.arrayBuffer()) : new Uint8Array(0);
+                progressed();
+                const bytes = body ? await readBody(response, progressed) : new Uint8Array(0);
                 validate?.(bytes, response.headers);
                 return { status: response.status, headers: response.headers, bytes };
             } catch (error) {
