@@ -468,6 +468,12 @@ export function deleteObject(gdi: GDIContext, hgdiobj: number): boolean {
         gdi.bitmapImageBitmapReady.delete(hgdiobj);
         gdi.purgeBitmapDC(hgdiobj);
 
+        // A DIB section's bits go with the bitmap.
+        if (userObj?.bitsPtr) {
+            System.getInstance().process?.memory.free(userObj.bitsPtr);
+            userObj.bitsPtr = 0;
+        }
+
         // Free the guest-heap bmBits materialization (GetObject DIBSECTION path)
         if (userObj?.dibBitsPtr) {
             System.getInstance().process?.memory.free(userObj.dibBitsPtr);

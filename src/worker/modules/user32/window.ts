@@ -16,7 +16,7 @@ import { loadMenuResource } from './menu';
 import { handleGdiMenuNcMessage } from './menu-bar';
 import { Mem } from '../../core/memory/mem-accessor';
 import { hasPendingStartupShowWindow, takeStartupShowWindow } from '../../core/process-startup-info';
-import { WindowInfo, windows, getWindowByHandle, getCursorDisplayCount, updateCursorDisplayCount, isGuestCursorVisible, syncHostCursorToGuestState, installCursorAndUpdateHostVisibility, getAbsoluteWindowPosition, markGuestCustomPaint, markWindowPaintCycleRan, killWindowTimers, registerWindowDestroyFinalizer, reorderChildInParent, isWindowPosZOrderRequestValid, shouldSeedPaintFromParent, tryLockWindowUpdate, isWindowUpdateLocked, hasSystemControlChildren, getChildWindowExclusions, isEffectivelyVisible, getAncestorClipRect, getVirtualScreenRect } from './shared-state';
+import { WindowInfo, windows, getWindowByHandle, getCursorDisplayCount, updateCursorDisplayCount, isGuestCursorVisible, syncHostCursorToGuestState, installCursorAndUpdateHostVisibility, getAbsoluteWindowPosition, markGuestCustomPaint, markWindowPaintCycleRan, killWindowTimers, registerWindowDestroyFinalizer, reorderChildInParent, isWindowPosZOrderRequestValid, shouldSeedPaintFromParent, tryLockWindowUpdate, isWindowUpdateLocked, hasSystemControlChildren, getChildWindowExclusions, isEffectivelyVisible, getAncestorClipRect, getVirtualScreenRect, getSiblingClipRects } from './shared-state';
 import {
     invalidateWindow,
     validateWindow,
@@ -202,6 +202,22 @@ function finishWindowPosRepaint(hWnd: number): void {
         return;
     }
     System.getInstance().windowManager.postMessage(hWnd, WM_PAINT_GEO, 0, 0);
+}
+
+/**
+ * Showing a window exposes its visible descendants too. Their own earlier paints were
+ * dropped while an ancestor was hidden. System controls repaint with their parent.
+ */
+function invalidateShownDescendants(win: WindowInfo): void {
+    for (const childHandle of win.children) {
+        const child = windows.get(childHandle);
+        if (!child?.visible) continue;
+        if (!child.isSystemControl || child.wndProcSubclassed) {
+            invalidateWindow(child.handle, null, true);
+            System.getInstance().windowManager.postMessage(child.handle, WM_PAINT_GEO, 0, 0);
+        }
+        invalidateShownDescendants(child);
+    }
 }
 
 interface SyncActivationPlan {
@@ -496,6 +512,7 @@ function publishWindowDC(hWnd: number, hDC: number): boolean {
     // guest-owned child's pixels would be destroyed with nothing to bring them back —
     // every child stays punched out regardless of WS_CLIPCHILDREN.
     const exclusions = hWnd ? getChildWindowExclusions(hWnd) : [];
+    if (win) exclusions.push(...getSiblingClipRects(win));
     const flushed = win && (!isEffectivelyVisible(win)
         || isWindowFullyCoveredByHigherTopLevel(win))
         ? false
@@ -734,6 +751,7 @@ function flushPaintDCToOverlay(hWnd: number, hdc: number): boolean {
     const exclusions = getChildWindowExclusions(hWnd, painted?.wndProc
         ? { repaintedAfterFlush: isGuestPaintedControl }
         : undefined);
+    if (painted) exclusions.push(...getSiblingClipRects(painted));
     // A window that is not EFFECTIVELY visible must not reach the screen, however
     // dutifully it paints: Win32 sends its WM_PAINT to a DC nobody sees. Without this
     // the guest's splash dialogs kept re-flushing after EndDialog had already erased
@@ -789,6 +807,21 @@ export function runOwnerDrawButtonPaint(
 }
 
 /**
+ * Reached through CallWindowProc from a subclass chain, a thunk IS the callback: its
+ * return address is a callback stub, so any guest step it starts has to resume through
+ * this thunk's own RET N instead of consuming the outer frame.
+ */
+function subclassChainReturn(ctx: any, mem: Uint8Array, stackCleanup: number): DirectThunkReturn | undefined {
+    const stubRange = System.getInstance().process?.dispatcher?.callbackManager?.getStubPoolRange();
+    if (!stubRange) return undefined;
+    const returnAddr =
+        new DataView(mem.buffer, mem.byteOffset, mem.byteLength).getUint32(ctx.esp, true) >>> 0;
+    return returnAddr >= stubRange.base && returnAddr < stubRange.end
+        ? { returnAddr, postEsp: (ctx.esp + 4 + stackCleanup) >>> 0 }
+        : undefined;
+}
+
+/**
  * DefWindowProc/DefDlgProc's WM_PAINT. Win32's default is literally `BeginPaint(&ps);
  * EndPaint(&ps);` — which is where WM_ERASEBKGND gets sent and, here, where the
  * owner-draw chain runs. A window proc that hands an unhandled WM_PAINT down its
@@ -836,15 +869,7 @@ export function runDefaultWindowPaint(
     const fErase = consumeNeedsErase(hWnd) || updateBounds === null;
     clearWindowUpdate(hWnd);
 
-    // Reached through CallWindowProc from a subclass chain, this thunk IS the callback —
-    // its return address is a callback stub, so every guest step below has to resume
-    // through this thunk's own RET N instead of consuming the outer frame.
-    const thunkReturnAddr =
-        new DataView(mem.buffer, mem.byteOffset, mem.byteLength).getUint32(ctx.esp, true) >>> 0;
-    const stubRange = callbackManager.getStubPoolRange();
-    const directReturn = thunkReturnAddr >= stubRange.base && thunkReturnAddr < stubRange.end
-        ? { returnAddr: thunkReturnAddr, postEsp: (ctx.esp + 4 + stackCleanup) >>> 0 }
-        : undefined;
+    const directReturn = subclassChainReturn(ctx, mem, stackCleanup);
     if (paintTraceEnabled) logBeginEndPaint('BeginPaint', hWnd,
         `via=${label} hdc=0x${hdc.toString(16)} fErase=${fErase ? 1 : 0}`);
 
@@ -1876,6 +1901,14 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
             };
         }
 
+        // The same thunk stands for the BUTTON class proc, whose WM_PAINT on an
+        // owner-draw button asks the parent to draw it.
+        if (Msg === WM_PAINT_GEO && win?.wndProcSubclassed && isOwnerDrawButton(win)) {
+            const repaint = runOwnerDrawButtonPaint(
+                ctx, mem, win, 'DefWindowProc', 16, subclassChainReturn(ctx, mem, 16));
+            if (repaint) return repaint;
+        }
+
         if (win?.isSystemControl) {
             // A system control's wndProc IS this thunk (createDialogChildren), so a guest
             // that subclasses the control and forwards what it doesn't handle lands here —
@@ -2105,6 +2138,7 @@ export function createWindowExports(): Record<string, ThunkImplementation> {
                         if (live.guestCustomPaint) requestGuestDialogPaint(hWnd);
                         else System.getInstance().windowManager.postMessage(hWnd, WM_PAINT, 0, 0);
                     }
+                    invalidateShownDescendants(live);
                 }
             }
 

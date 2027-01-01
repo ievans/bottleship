@@ -640,6 +640,26 @@ export function getHigherZSiblingRects(
     return out;
 }
 
+/**
+ * WS_CLIPSIBLINGS for a guest window's blit: the higher siblings of the window, and of
+ * each child ancestor, whose owner carries the style.
+ */
+export function getSiblingClipRects(
+    win: WindowInfo,
+): { x: number; y: number; w: number; h: number }[] {
+    const WS_CHILD = 0x40000000;
+    const WS_CLIPSIBLINGS = 0x04000000;
+    const out: { x: number; y: number; w: number; h: number }[] = [];
+    const visited = new Set<number>();
+    let cur: WindowInfo | undefined = win;
+    while (cur && (cur.style & WS_CHILD) !== 0 && cur.parent && !visited.has(cur.handle)) {
+        visited.add(cur.handle);
+        if ((cur.style & WS_CLIPSIBLINGS) !== 0) out.push(...getHigherZSiblingRects(cur));
+        cur = windows.get(cur.parent);
+    }
+    return out;
+}
+
 /** True when a guest-owned child HWND covers the parent's client rect inside `inset`. */
 export function isCoveredByGuestChild(hwnd: number, inset = 0): boolean {
     const window = windows.get(hwnd);

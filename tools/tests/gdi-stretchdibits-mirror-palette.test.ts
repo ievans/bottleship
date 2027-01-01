@@ -63,3 +63,28 @@ test("DIB_PAL_COLORS indexes the DC palette", () => {
     new DataView(mem.buffer).setUint16(BMI + 42, 7, true);
     expect(stretch(mem, 0, 2, 1)).toEqual([192, 0]);
 });
+
+// Java 2D pushes its offscreen images to a 16bpp display this way.
+test("SetDIBitsToDevice draws a 16bpp DIB as 555, or by its BI_BITFIELDS masks", () => {
+    const mem = new Uint8Array(0x1000);
+    const view = new DataView(mem.buffer);
+    view.setUint32(BMI, 40, true);
+    view.setInt32(BMI + 4, 2, true);
+    view.setInt32(BMI + 8, -1, true);
+    view.setUint16(BMI + 12, 1, true);
+    view.setUint16(BMI + 14, 16, true);
+    const fn = createPaintingExports()["SetDIBitsToDevice"] as (ctx: unknown, mem: Uint8Array, args: number[]) => number;
+    const draw = () => fn({}, mem, [HDC, 0, 0, 2, 1, 0, 0, 0, 1, BITS, BMI, 0]);
+
+    view.setUint16(BITS, 0x7c00, true);
+    view.setUint16(BITS + 2, 0x03e0, true);
+    expect(draw()).toBe(1);
+    expect([...drawn!]).toEqual([255, 0, 0, 255, 0, 255, 0, 255]);
+
+    view.setUint32(BMI + 16, 3, true);
+    [0xf800, 0x07e0, 0x001f].forEach((mask, i) => view.setUint32(BMI + 40 + i * 4, mask, true));
+    view.setUint16(BITS, 0xf800, true);
+    view.setUint16(BITS + 2, 0x07e0, true);
+    expect(draw()).toBe(1);
+    expect([...drawn!]).toEqual([255, 0, 0, 255, 0, 255, 0, 255]);
+});

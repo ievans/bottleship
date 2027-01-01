@@ -431,12 +431,13 @@ function dibToCanvas(
             return false;
         }
     }
-    const usesNativeMasks = scan?.bitmapWrite && (biBitCount === 16 || biCompression === 3);
+    const usesNativeMasks = biBitCount === 16 || (scan?.bitmapWrite && biCompression === 3);
     const masks = usesNativeMasks && biCompression === 3
         ? [40, 44, 48].map(offset => view.getUint32(lpBmi + offset, true))
         : undefined;
     const decoded = usesNativeMasks
-        ? readDibSectionRgbaGeneric(mem, lpBits, absWidth, drawHeight, rowStride, isTopDown, biBitCount, undefined, masks)
+        ? readDibSectionRgbaGeneric(mem, lpBits + uStartScan * rowStride, absWidth, drawHeight, rowStride,
+            isTopDown, biBitCount, undefined, masks)
         : null;
     if (usesNativeMasks && !decoded) return false;
     const rgbaData = new Uint8Array(absWidth * drawHeight * 4);
@@ -1326,8 +1327,15 @@ export function createPaintingExports(): Record<string, ThunkImplementation> {
         view.setUint16(lpbmi + 12, 1, true);
         // biBitCount - honor the requested depth (24 or 32)
         view.setUint16(lpbmi + 14, outBpp, true);
-        // biCompression (BI_RGB = 0)
-        view.setUint32(lpbmi + 16, 0, true);
+        // biCompression. A 32bpp BI_BITFIELDS request also asks for the three channel masks
+        // after the header; callers derive channel shifts from them, and loop forever on 0.
+        const wantsBitfields = requestedBiBitCount === 32 && view.getUint32(lpbmi + 16, true) === 3;
+        view.setUint32(lpbmi + 16, wantsBitfields ? 3 : 0, true);
+        if (wantsBitfields) {
+            view.setUint32(lpbmi + 40, 0x00ff0000, true);
+            view.setUint32(lpbmi + 44, 0x0000ff00, true);
+            view.setUint32(lpbmi + 48, 0x000000ff, true);
+        }
         // biSizeImage (stride * height)
         const imageSize = outStride * height;
         view.setUint32(lpbmi + 20, imageSize, true);
