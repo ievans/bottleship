@@ -646,6 +646,15 @@
     "enabled": true
   },
   {
+    "id": "logic-spiders",
+    "name": "Revenge of the Logic Spiders",
+    "wgbUrl": "/apps/external-wgb/logic-spiders.wgb",
+    "coverUrl": "/covers/logic-spiders-title.jpg",
+    "description": "Run a maze, and answer a logic question to get past each spider.",
+    "genre": "Educational",
+    "enabled": true
+  },
+  {
     "id": "simcity-3000-unlimited",
     "name": "SimCity 3000",
     "subtitle": "Unlimited",
