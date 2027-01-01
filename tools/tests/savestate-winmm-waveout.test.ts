@@ -158,7 +158,7 @@ describe("winmm waveOut savestate", () => {
         expect(getCtrl(sab, CTRL_RESERVED)).toBe(1);
         expect(getCtrl(sab, CTRL_WRITE_CURSOR)).toBe(3 * LEN);
         expect(getCtrl(sab, CTRL_STATE)).toBe(STATE_PLAYING);
-        expect(getCtrl(sab, CTRL_LOOP_MODE)).toBe(-1);
+        expect(getCtrl(sab, CTRL_LOOP_MODE)).toBe(0);
         expect(getCtrl(sab, CTRL_VOLUME)).toBe(getCtrl(r.device(r.w).sab!, CTRL_VOLUME));
         expect(getCtrl(sab, CTRL_VOLUME)).not.toBe(0);
         expect(getCtrl(sab, CTRL_PAN)).toBe(getCtrl(r.device(r.w).sab!, CTRL_PAN));
