@@ -666,6 +666,15 @@
     "enabled": true
   },
   {
+    "id": "invention-studio",
+    "name": "Invention Studio",
+    "wgbUrl": "/apps/external-wgb/invention-studio.wgb",
+    "coverUrl": "/covers/invention-studio-title.jpg",
+    "description": "Explore a laboratory of famous inventions and build your own machines.",
+    "genre": "Educational",
+    "enabled": true
+  },
+  {
     "id": "simcity-3000-unlimited",
     "name": "SimCity 3000",
     "subtitle": "Unlimited",

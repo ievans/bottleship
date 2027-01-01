@@ -94,3 +94,14 @@ describe("MCI where", () => {
         expect(send("where cdaudio source")).toBe(MCIERR_UNSUPPORTED_FUNCTION);
     });
 });
+
+test("a zero-sized put moves the picture and keeps its natural size", () => {
+    const mci = new WinmmMci({
+        readAnsiString: () => "", readWideString: () => "",
+        writeAnsiString: () => true, writeWideString: () => true,
+    });
+    const rect = (mci as unknown as {
+        getMciVideoDestRect(device: object, w: number, h: number): object;
+    }).getMciVideoDestRect({ windowRect: { x: 160, y: 140, w: 0, h: 0 } }, 320, 240);
+    expect(rect).toEqual({ x: 160, y: 140, w: 320, h: 240 });
+});

@@ -1239,12 +1239,15 @@ export class WinmmMci {
     private getMciVideoDestRect(device: MCIDevice, srcW: number, srcH: number): { x: number; y: number; w: number; h: number } {
         const win = device.hwndWindow ? windows.get(device.hwndWindow) : undefined;
         const base = win ? getAbsoluteWindowPosition(win) : { x: 0, y: 0 };
-        if (device.windowRect && device.windowRect.w > 0 && device.windowRect.h > 0) {
+        const put = device.windowRect;
+        if (put) {
+            // A zero extent ("put x window at 160 140 0 0") moves the picture and keeps its size.
+            const sized = put.w > 0 && put.h > 0;
             return {
-                x: base.x + device.windowRect.x,
-                y: base.y + device.windowRect.y,
-                w: device.windowRect.w,
-                h: device.windowRect.h,
+                x: base.x + put.x,
+                y: base.y + put.y,
+                w: sized ? put.w : (win && win.width > 0 ? win.width : srcW),
+                h: sized ? put.h : (win && win.height > 0 ? win.height : srcH),
             };
         }
         if (win) {
@@ -2110,7 +2113,17 @@ export class WinmmMci {
                 ? this.normalizeMciText(tokens[typeIndex + 1])
                 : this.inferMciDeviceType(name);
             Logger.log(LogCategory.SYSTEM, `mciSendString open: ${this.describeMciDevice(device)}`);
-            return this.openMciElement(device, 0, allowAsyncOpen);
+            // "open" answers with the device ID, which titles keep to match MM_MCINOTIFY's lParam.
+            const answer = (error: number) => { if (error === MMSYSERR_NOERROR) emit(String(device.id)); };
+            const opened = this.openMciElement(device, 0, allowAsyncOpen);
+            if (typeof opened === "number") {
+                answer(opened);
+                return opened;
+            }
+            return opened.then((result) => {
+                answer(result.value ?? MMSYSERR_NOERROR);
+                return result;
+            });
         }
 
         if (verb === "close") {
@@ -2138,6 +2151,19 @@ export class WinmmMci {
             this.mciAliases.delete(device.alias.toLowerCase());
             this.releaseCdListenerIfIdle();
             return MMSYSERR_NOERROR;
+        }
+
+        // "info" needs no open device. A title reads MCIAVI's version this way and refuses to
+        // run below 1.1, the version VideoForWindowsVersion() also reports.
+        if (verb === "info") {
+            if (tokens.length < 2) return MCIERR_MISSING_STRING_ARGUMENT;
+            const device = this.findMciDevice(tokens[1]);
+            const type = this.normalizeMciText(device ? device.deviceType : tokens[1]);
+            if (type === "avivideo" && tokens.slice(2).some((t) => t.toLowerCase() === "version")) {
+                emit("1.1");
+                return MMSYSERR_NOERROR;
+            }
+            return MCIERR_UNRECOGNIZED_COMMAND;
         }
 
         if (verb === "sysinfo") {

@@ -67,6 +67,39 @@ describe("MCI device registry", () => {
         expect(deviceId("cdaudio")).toBeGreaterThan(0);
     });
 
+    test("MCIAVI reports its version without being opened", () => {
+        const out: string[] = [];
+        const mci = new WinmmMci({
+            readAnsiString,
+            writeAnsiString: (_ptr, _max, value) => { out.push(value); return true; },
+            readWideString: () => "",
+            writeWideString: () => true,
+        });
+        const api: Record<string, ThunkImplementation> = {};
+        mci.registerExports(api);
+        const ret = 0x200;
+        expect(api["mciSendStringA"]!({} as never, mem, [writeAnsi(CMD_PTR, "info avivideo version"), ret, 100, 0]))
+            .toBe(MMSYSERR_NOERROR);
+        expect(out.at(-1)).toBe("1.1");
+        expect(deviceId("avivideo")).toBe(0);
+    });
+
+    test("open answers with the device ID that MM_MCINOTIFY will carry", () => {
+        const out: string[] = [];
+        const mci = new WinmmMci({
+            readAnsiString,
+            writeAnsiString: (_ptr, _max, value) => { out.push(value); return true; },
+            readWideString: () => "",
+            writeWideString: () => true,
+        });
+        const api: Record<string, ThunkImplementation> = {};
+        mci.registerExports(api);
+        expect(api["mciSendStringA"]!({} as never, mem, [writeAnsi(CMD_PTR, "open cdaudio alias disc"), 0x200, 100, 0]))
+            .toBe(MMSYSERR_NOERROR);
+        const id = api["mciGetDeviceIDA"]!({} as never, mem, [writeAnsi(NAME_PTR, "disc")]);
+        expect(out.at(-1)).toBe(String(id));
+    });
+
     test("re-opening a simple device is MCIERR_DEVICE_OPEN, and one close retires it", () => {
         expect(send("open cdaudio")).toBe(MMSYSERR_NOERROR);
         const id = deviceId("cdaudio");
