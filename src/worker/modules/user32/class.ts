@@ -119,6 +119,12 @@ export function registerBuiltinClass(className: string, classInfo: Partial<{
     Logger.log(LogCategory.USER32, `registerBuiltinClass: "${className}"`);
 }
 
+function readClassMenuName(mem: Uint8Array, ptr: number, wide: boolean): string | number | undefined {
+    if (ptr === 0) return undefined;
+    if (ptr >>> 0 < 0x10000) return ptr;
+    return wide ? Marshaler.readWideString(mem, ptr) : Marshaler.readString(mem, ptr);
+}
+
 export function createClassExports(): Record<string, ThunkImplementation> {
     const exports: Record<string, ThunkImplementation> = {};
 
@@ -159,6 +165,7 @@ export function createClassExports(): Record<string, ThunkImplementation> {
                 hCursor,
                 hbrBackground,
                 lpszMenuName,
+                menuName: readClassMenuName(mem, lpszMenuName, false),
                 appRegistered: true,
             };
 
@@ -206,6 +213,7 @@ export function createClassExports(): Record<string, ThunkImplementation> {
                 hCursor,
                 hbrBackground,
                 lpszMenuName,
+                menuName: readClassMenuName(mem, lpszMenuName, true),
                 appRegistered: true,
             };
 
@@ -283,6 +291,7 @@ export function createClassExports(): Record<string, ThunkImplementation> {
                 hCursor,
                 hbrBackground,
                 lpszMenuName,
+                menuName: readClassMenuName(mem, lpszMenuName, false),
                 appRegistered: true,
             };
 
@@ -360,6 +369,7 @@ export function createClassExports(): Record<string, ThunkImplementation> {
                 hCursor,
                 hbrBackground,
                 lpszMenuName,
+                menuName: readClassMenuName(mem, lpszMenuName, true),
                 appRegistered: true,
             };
 
@@ -936,6 +946,8 @@ export interface User32ClassInfo {
     hCursor: number;
     hbrBackground: number;
     lpszMenuName: number;
+    /** Copy of the class menu's resource name or id, taken at registration as Windows does. */
+    menuName?: string | number;
     appRegistered?: boolean;
     isBuiltinSystemClass?: boolean;
     controlClass?: string;
@@ -944,7 +956,7 @@ export interface User32ClassInfo {
 
 export const USER32_CLASS_FIELDS = {
     className: 'save', style: 'save', lpfnWndProc: 'save', cbClsExtra: 'save', cbWndExtra: 'save', hInstance: 'save',
-    hIcon: 'save', hCursor: 'save', hbrBackground: 'save', lpszMenuName: 'save', appRegistered: 'save',
+    hIcon: 'save', hCursor: 'save', hbrBackground: 'save', lpszMenuName: 'save', menuName: 'save', appRegistered: 'save',
     isBuiltinSystemClass: 'save', controlClass: 'save', externalPaintManaged: 'save',
 } as const satisfies Record<keyof User32ClassInfo, FieldPolicy>;
 

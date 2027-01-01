@@ -589,6 +589,17 @@
     "enabled": true
   },
   {
+    "id": "space-cadet-pinball",
+    "name": "3D Pinball",
+    "subtitle": "Space Cadet",
+    "wgbUrl": "/apps/external-wgb/space-cadet-pinball.wgb",
+    "coverUrl": "/covers/space-cadet-pinball-title.jpg",
+    "description": "The pinball table that shipped with Windows XP: launch the ball, complete missions and climb the ranks.",
+    "year": "2001",
+    "genre": "Pinball",
+    "enabled": true
+  },
+  {
     "id": "close-combat-2",
     "name": "Close Combat II",
     "subtitle": "A Bridge Too Far",
