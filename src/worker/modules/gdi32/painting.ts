@@ -431,12 +431,13 @@ function dibToCanvas(
             return false;
         }
     }
-    const usesNativeMasks = scan?.bitmapWrite && (biBitCount === 16 || biCompression === 3);
+    const usesNativeMasks = biBitCount === 16 || (scan?.bitmapWrite && biCompression === 3);
     const masks = usesNativeMasks && biCompression === 3
         ? [40, 44, 48].map(offset => view.getUint32(lpBmi + offset, true))
         : undefined;
     const decoded = usesNativeMasks
-        ? readDibSectionRgbaGeneric(mem, lpBits, absWidth, drawHeight, rowStride, isTopDown, biBitCount, undefined, masks)
+        ? readDibSectionRgbaGeneric(mem, lpBits + uStartScan * rowStride, absWidth, drawHeight, rowStride,
+            isTopDown, biBitCount, undefined, masks)
         : null;
     if (usesNativeMasks && !decoded) return false;
     const rgbaData = new Uint8Array(absWidth * drawHeight * 4);
