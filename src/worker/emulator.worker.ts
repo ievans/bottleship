@@ -90,7 +90,7 @@ import { adoptInheritedHandles } from "./modules/kernel32/inherited-handles";
 import { User32 } from "./modules/user32";
 import { GDI32 } from "./modules/gdi32";
 import { installWindowsFonts } from "./modules/gdi32/installed-fonts";
-import { ensureTempDirectories } from "./modules/kernel32/file-io-path";
+import { ensureSystemDirectories, ensureTempDirectories } from "./modules/kernel32/file-io-path";
 import { D3D9 } from "./modules/d3d9";
 import { Advapi32 } from "./modules/advapi32";
 import { Ntdll } from "./modules/ntdll";
@@ -2280,6 +2280,7 @@ const loadBundleImpl = async (payload: BundleLoadPayload) => {
 
     // Always resize host canvas from config (ddraw may not be loaded yet → updateDisplayFromConfig no-op)
     await applyManifestWriteFiles();
+    ensureSystemDirectories(system.fileSystem);
     if (system.process) ensureTempDirectories(system.process.environment, system.fileSystem);
     await installWindowsFonts();
 
