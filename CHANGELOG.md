@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.16.0](https://github.com/ievans/bottleship/compare/v0.15.1...v0.16.0) (2027-01-01)
+
+
+### Features
+
+* add Mavis Beacon and fix its startup and registration ([#230](https://github.com/ievans/bottleship/issues/230)) ([eb76c11](https://github.com/ievans/bottleship/commit/eb76c11d73c6f52612785b43cb3bad416b322a73))
+
+
+### Bug Fixes
+
+* class menus, menu-bar clicks and drained waveOut queues; add Space Cadet Pinball ([#231](https://github.com/ievans/bottleship/issues/231)) ([ba9c928](https://github.com/ievans/bottleship/commit/ba9c928f1158440d0de7aa9ee5bc32546f99c1a8))
+* **user32,gdi32:** let Java 1.3 AWT apps paint and respond ([#232](https://github.com/ievans/bottleship/issues/232)) ([519dc77](https://github.com/ievans/bottleship/commit/519dc7730ee6ddb3ceed28d97391ac5c4c9e92bf))
+
 ## [0.15.1](https://github.com/ievans/bottleship/compare/v0.15.0...v0.15.1) (2026-12-31)
 
 
